@@ -367,9 +367,9 @@
             background: transparent;
             border: none;
             color: #aaa;
-            font-size: 1.1rem;
+            font-size: 1.2rem;
             cursor: pointer;
-            padding: 4px 8px;
+            padding: 2px 8px;
             border-radius: 6px;
             transition: 0.2s;
             line-height: 1;
@@ -487,9 +487,7 @@
         }
 
         .song-list.grid-view .song-actions {
-            opacity: 0.65;
-            justify-content: flex-end;
-            margin-top: auto;
+            opacity: 0.75;
             position: absolute;
             top: 8px;
             right: 8px;
@@ -924,7 +922,7 @@
         @media (hover: none) {
             .song-item:hover, .album-card:hover { transform: none; }
             .song-item:active, .album-card:active { background: #222; }
-            .song-actions { opacity: 0.8; }
+            .song-actions { opacity: 0.85; }
         }
     </style>
 </head>
@@ -1117,7 +1115,7 @@
         let allSongs = [];
         let expandedAlbumId = null;
         let activePlaylistFilter = null;
-        let openSongMenuUrl = null;
+        let openSongMenuKey = null;
 
         const albumGrid = document.getElementById('albumGrid');
         const songList = document.getElementById('songList');
@@ -1398,7 +1396,7 @@
             }
 
             let html = '';
-            filtered.forEach(song => {
+            filtered.forEach((song, idx) => {
                 const videoUrl = song.videoId
                     ? `https://www.youtube.com/watch?v=${song.videoId}`
                     : song.playlistUrl;
@@ -1408,7 +1406,10 @@
                     : null;
 
                 const color = song.playlistColor || '#7851A9';
-                const isMenuOpen = openSongMenuUrl === videoUrl;
+
+                // stable key for menu state
+                const menuKey = `${song.albumId || song.albumName || ''}::${song.playlistId || song.playlistTitle || ''}::${song.videoId || song.title || idx}`;
+                const isMenuOpen = openSongMenuKey === menuKey;
 
                 let thumbContent = '';
                 if (thumbUrl) {
@@ -1423,9 +1424,11 @@
                 }
 
                 html += `
-                    <div class="song-item" data-url="${escapeHtml(videoUrl)}"
+                    <div class="song-item"
+                         data-url="${escapeHtml(videoUrl)}"
                          data-album-id="${escapeHtml(song.albumId || '')}"
                          data-playlist-id="${escapeHtml(song.playlistId || '')}"
+                         data-menu-key="${escapeHtml(menuKey)}"
                          style="--pl-color: ${color};">
                         <div class="song-thumb">${thumbContent}</div>
                         <div class="song-info">
@@ -1460,17 +1463,18 @@
                 const url = item.dataset.url;
                 const albumId = item.dataset.albumId;
                 const playlistId = item.dataset.playlistId;
+                const menuKey = item.dataset.menuKey;
 
-                // card click -> open video
+                // card click -> open video (unless clicking menu/button)
                 item.addEventListener('click', (e) => {
                     if (e.target.closest('.song-menu-btn') || e.target.closest('.song-menu')) return;
                     window.open(url, '_blank');
                 });
 
-                // menu button
+                // three-dot button
                 item.querySelector('.song-menu-btn')?.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    openSongMenuUrl = (openSongMenuUrl === url) ? null : url;
+                    openSongMenuKey = (openSongMenuKey === menuKey) ? null : menuKey;
                     renderSongs(searchInput.value);
                 });
 
@@ -1490,7 +1494,10 @@
                             const album = albumsData.find(a => a.id === albumId);
                             let pl = album?.playlists?.find(p => p.id === playlistId);
                             if (!pl && album) {
-                                pl = album.playlists?.find(p => p.title === item.querySelector('.playlist-pill')?.textContent.trim());
+                                const pillText = item.querySelector('.playlist-pill')?.textContent.trim();
+                                if (pillText) {
+                                    pl = album.playlists?.find(p => cleanTitle(p.title) === pillText);
+                                }
                             }
                             if (album) {
                                 expandedAlbumId = album.id;
@@ -1502,14 +1509,20 @@
                                     };
                                 }
                             }
-                            openSongMenuUrl = null;
+                            openSongMenuKey = null;
                             updateAll();
                         } else if (action === 'open-youtube') {
                             const album = albumsData.find(a => a.id === albumId);
-                            const pl = album?.playlists?.find(p => p.id === playlistId);
+                            let pl = album?.playlists?.find(p => p.id === playlistId);
+                            if (!pl && album) {
+                                const pillText = item.querySelector('.playlist-pill')?.textContent.trim();
+                                if (pillText) {
+                                    pl = album.playlists?.find(p => cleanTitle(p.title) === pillText);
+                                }
+                            }
                             const plUrl = pl?.url || (pl?.id ? `https://www.youtube.com/playlist?list=${pl.id}` : null);
                             if (plUrl) window.open(plUrl, '_blank');
-                            openSongMenuUrl = null;
+                            openSongMenuKey = null;
                             renderSongs(searchInput.value);
                         }
                     });
@@ -1625,15 +1638,15 @@
 
         // close song menus on outside click / Escape
         document.addEventListener('click', (e) => {
-            if (openSongMenuUrl === null) return;
+            if (openSongMenuKey === null) return;
             if (e.target.closest('.song-menu') || e.target.closest('.song-menu-btn')) return;
-            openSongMenuUrl = null;
+            openSongMenuKey = null;
             renderSongs(searchInput.value);
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && openSongMenuUrl !== null) {
-                openSongMenuUrl = null;
+            if (e.key === 'Escape' && openSongMenuKey !== null) {
+                openSongMenuKey = null;
                 renderSongs(searchInput.value);
             }
         });
