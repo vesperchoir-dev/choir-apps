@@ -211,6 +211,7 @@
             transition: 0.2s;
             cursor: pointer;
             position: relative;
+            overflow: visible; /* FIX #2: allow dropdown to escape if needed */
         }
 
         .song-item:hover {
@@ -351,79 +352,37 @@
             to { transform: rotate(360deg); }
         }
 
-        /* ---------- SONG ACTIONS (three-dot menu) ---------- */
+        /* ---------- SONG ACTIONS (three-dot button) ---------- */
         .song-actions {
             display: flex;
-            gap: 6px;
-            opacity: 0.5;
-            transition: 0.2s;
+            align-items: center;
+            justify-content: flex-end;
             flex-shrink: 0;
             position: relative;
+            margin-left: auto;
         }
-
-        .song-item:hover .song-actions { opacity: 1; }
 
         .song-menu-btn {
             background: transparent;
             border: none;
             color: #aaa;
-            font-size: 1.2rem;
+            font-size: 1.15rem;
             cursor: pointer;
-            padding: 2px 8px;
+            padding: 4px 8px;
             border-radius: 6px;
             transition: 0.2s;
             line-height: 1;
             -webkit-appearance: none;
             font-family: inherit;
+            opacity: 0.6;
         }
 
+        .song-item:hover .song-menu-btn { opacity: 1; }
         .song-menu-btn:hover {
             background: #2a2a2a;
             color: #fff;
+            opacity: 1;
         }
-
-        .song-menu {
-            display: none;
-            position: absolute;
-            top: 34px;
-            right: 0;
-            min-width: 190px;
-            background: #141414;
-            border: 1px solid #333;
-            border-radius: 8px;
-            box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.85);
-            padding: 4px;
-            z-index: 30;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .song-menu.open { display: flex; }
-
-        .song-menu button {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            width: 100%;
-            text-align: left;
-            background: transparent;
-            border: none;
-            color: #ccc;
-            font-size: 0.68rem;
-            font-family: inherit;
-            padding: 7px 8px;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: 0.15s;
-            white-space: nowrap;
-        }
-
-        .song-menu button:hover {
-            background: #1f1f1f;
-            color: #fff;
-        }
-
-        .song-menu button .mi { font-size: 0.78rem; opacity: 0.85; }
 
         .song-list.grid-view .song-item {
             flex-direction: column;
@@ -486,17 +445,69 @@
             display: none;
         }
 
+        /* FIX #1: grid mode -> button at bottom-right in normal flow */
         .song-list.grid-view .song-actions {
-            opacity: 0.75;
-            position: absolute;
-            top: 8px;
-            right: 8px;
+            margin-top: auto;
+            justify-content: flex-end;
         }
 
-        .song-list.grid-view .song-menu {
-            right: 0;
-            top: 32px;
+        /* ---------- GLOBAL SONG DROPDOWN (portal, fixed positioning) ---------- */
+        .song-dropdown {
+            position: fixed;
+            display: none;
+            min-width: 190px;
+            max-width: calc(100vw - 16px);
+            background: #141414;
+            border: 1px solid #333;
+            border-radius: 10px;
+            box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255,255,255,0.03);
+            padding: 4px;
+            z-index: 9999;
+            flex-direction: column;
+            gap: 2px;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
         }
+
+        .song-dropdown.open { display: flex; }
+
+        .song-dropdown button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            color: #ccc;
+            font-size: 0.72rem;
+            font-family: inherit;
+            padding: 10px 10px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: 0.15s;
+            white-space: nowrap;
+            -webkit-appearance: none;
+            min-height: 40px; /* proper touch target for iOS/Android */
+        }
+
+        .song-dropdown button:hover,
+        .song-dropdown button:active {
+            background: #1f1f1f;
+            color: #fff;
+        }
+
+        .song-dropdown button .mi { font-size: 0.8rem; opacity: 0.85; flex-shrink: 0; }
+
+        .song-dropdown-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 9998;
+            display: none;
+            background: transparent;
+        }
+
+        .song-dropdown-backdrop.open { display: block; }
 
         .skeleton-card {
             background: #1a1a1a;
@@ -893,7 +904,7 @@
             .song-thumb { width: 64px; height: 36px; }
             .song-title { font-size: 0.78rem; }
             .song-meta { font-size: 0.58rem; }
-            .song-actions { opacity: 0.75; }
+            .song-menu-btn { opacity: 0.85; font-size: 1.25rem; padding: 6px 10px; }
             .album-grid { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
             .album-card { padding: 10px 10px 8px 10px; gap: 6px; border-radius: 10px; }
             .album-card .album-name { font-size: 0.72rem; }
@@ -902,7 +913,7 @@
             .browser-toolbar input[type="text"] { padding: 8px 30px 8px 30px; font-size: 0.72rem; }
             .browser-toolbar .search-icon { left: 9px; font-size: 0.75rem; }
             .album-playlist-item { padding: 9px 10px; font-size: 0.72rem; }
-            .song-menu { min-width: 170px; }
+            .song-dropdown { min-width: 200px; }
         }
 
         @media (max-width: 380px) {
@@ -922,7 +933,7 @@
         @media (hover: none) {
             .song-item:hover, .album-card:hover { transform: none; }
             .song-item:active, .album-card:active { background: #222; }
-            .song-actions { opacity: 0.85; }
+            .song-menu-btn { opacity: 0.9; }
         }
     </style>
 </head>
@@ -969,6 +980,14 @@
                 <div class="album-grid" id="albumGrid"></div>
             </div>
         </div>
+    </div>
+
+    <!-- Portal for song dropdown (outside all card transforms/overflow) -->
+    <div class="song-dropdown-backdrop" id="songDropdownBackdrop"></div>
+    <div class="song-dropdown" id="songDropdown" role="menu" aria-hidden="true">
+        <button type="button" data-action="copy-link"><span class="mi">📄</span> Copy YouTube Link</button>
+        <button type="button" data-action="open-playlist"><span class="mi">↗</span> Open Playlist</button>
+        <button type="button" data-action="open-youtube"><span class="mi">▶</span> Open Playlist in YouTube</button>
     </div>
 
     <script>
@@ -1115,7 +1134,7 @@
         let allSongs = [];
         let expandedAlbumId = null;
         let activePlaylistFilter = null;
-        let openSongMenuKey = null;
+        let activeMenuContext = null; // { url, albumId, playlistId, pillText, key }
 
         const albumGrid = document.getElementById('albumGrid');
         const songList = document.getElementById('songList');
@@ -1127,6 +1146,8 @@
         const activeFilter = document.getElementById('activeFilter');
         const activeFilterName = document.getElementById('activeFilterName');
         const activeFilterClear = document.getElementById('activeFilterClear');
+        const songDropdown = document.getElementById('songDropdown');
+        const songDropdownBackdrop = document.getElementById('songDropdownBackdrop');
 
         // ============================================================
         // HELPERS
@@ -1173,6 +1194,60 @@
                 activeFilter.classList.remove('visible');
                 activeFilterName.textContent = '';
             }
+        }
+
+        // ============================================================
+        // GLOBAL SONG DROPDOWN (portal)
+        // ============================================================
+        function positionDropdown(btn) {
+            const rect = btn.getBoundingClientRect();
+            const menuRect = songDropdown.getBoundingClientRect();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const margin = 8;
+
+            // default: below, right-aligned to button
+            let top = rect.bottom + 6;
+            let left = rect.right - menuRect.width;
+
+            // if not enough room below, flip above
+            if (top + menuRect.height > vh - margin) {
+                top = rect.top - menuRect.height - 6;
+            }
+            // if flipped above and still off-screen top, clamp
+            if (top < margin) top = margin;
+
+            // clamp horizontally
+            if (left < margin) left = margin;
+            if (left + menuRect.width > vw - margin) {
+                left = vw - menuRect.width - margin;
+            }
+
+            songDropdown.style.top = `${Math.round(top)}px`;
+            songDropdown.style.left = `${Math.round(left)}px`;
+        }
+
+        function openSongDropdown(btn, context) {
+            activeMenuContext = context;
+            songDropdown.classList.add('open');
+            songDropdown.setAttribute('aria-hidden', 'false');
+            songDropdownBackdrop.classList.add('open');
+            // measure after display
+            requestAnimationFrame(() => positionDropdown(btn));
+        }
+
+        function closeSongDropdown() {
+            activeMenuContext = null;
+            songDropdown.classList.remove('open');
+            songDropdown.setAttribute('aria-hidden', 'true');
+            songDropdownBackdrop.classList.remove('open');
+        }
+
+        function repositionOpenDropdown() {
+            if (!activeMenuContext) return;
+            const btn = document.querySelector(`.song-menu-btn[data-menu-key="${CSS.escape(activeMenuContext.key)}"]`);
+            if (btn) positionDropdown(btn);
+            else closeSongDropdown();
         }
 
         // ============================================================
@@ -1407,9 +1482,7 @@
 
                 const color = song.playlistColor || '#7851A9';
 
-                // stable key for menu state
                 const menuKey = `${song.albumId || song.albumName || ''}::${song.playlistId || song.playlistTitle || ''}::${song.videoId || song.title || idx}`;
-                const isMenuOpen = openSongMenuKey === menuKey;
 
                 let thumbContent = '';
                 if (thumbUrl) {
@@ -1444,14 +1517,9 @@
                             </div>
                         </div>
                         <div class="song-actions">
-                            <button class="song-menu-btn" data-menu-btn="1"
-                                    aria-haspopup="true" aria-expanded="${isMenuOpen ? 'true' : 'false'}"
+                            <button class="song-menu-btn" data-menu-btn="1" data-menu-key="${escapeHtml(menuKey)}"
+                                    aria-haspopup="true" aria-expanded="false"
                                     title="Song actions" aria-label="Song actions">⋮</button>
-                            <div class="song-menu ${isMenuOpen ? 'open' : ''}" data-menu="1">
-                                <button type="button" data-action="copy-link"><span class="mi">📄</span> Copy YouTube Link</button>
-                                <button type="button" data-action="open-playlist"><span class="mi">↗</span> Open Playlist</button>
-                                <button type="button" data-action="open-youtube"><span class="mi">▶</span> Open Playlist in YouTube</button>
-                            </div>
                         </div>
                     </div>
                 `;
@@ -1465,67 +1533,23 @@
                 const playlistId = item.dataset.playlistId;
                 const menuKey = item.dataset.menuKey;
 
-                // card click -> open video (unless clicking menu/button)
+                // card click -> open video (unless clicking the menu button)
                 item.addEventListener('click', (e) => {
-                    if (e.target.closest('.song-menu-btn') || e.target.closest('.song-menu')) return;
+                    if (e.target.closest('.song-menu-btn')) return;
                     window.open(url, '_blank');
                 });
 
-                // three-dot button
-                item.querySelector('.song-menu-btn')?.addEventListener('click', (e) => {
+                // three-dot button -> open portal dropdown
+                const btn = item.querySelector('.song-menu-btn');
+                btn?.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    openSongMenuKey = (openSongMenuKey === menuKey) ? null : menuKey;
-                    renderSongs(searchInput.value);
-                });
-
-                // menu actions
-                item.querySelectorAll('.song-menu button[data-action]').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const action = btn.dataset.action;
-
-                        if (action === 'copy-link') {
-                            navigator.clipboard?.writeText(url).then(() => {
-                                const original = btn.innerHTML;
-                                btn.innerHTML = '<span class="mi">✓</span> Copied!';
-                                setTimeout(() => btn.innerHTML = original, 1000);
-                            });
-                        } else if (action === 'open-playlist') {
-                            const album = albumsData.find(a => a.id === albumId);
-                            let pl = album?.playlists?.find(p => p.id === playlistId);
-                            if (!pl && album) {
-                                const pillText = item.querySelector('.playlist-pill')?.textContent.trim();
-                                if (pillText) {
-                                    pl = album.playlists?.find(p => cleanTitle(p.title) === pillText);
-                                }
-                            }
-                            if (album) {
-                                expandedAlbumId = album.id;
-                                if (pl) {
-                                    activePlaylistFilter = {
-                                        title: pl.title,
-                                        albumName: album.name,
-                                        color: pl.color || '#7851A9'
-                                    };
-                                }
-                            }
-                            openSongMenuKey = null;
-                            updateAll();
-                        } else if (action === 'open-youtube') {
-                            const album = albumsData.find(a => a.id === albumId);
-                            let pl = album?.playlists?.find(p => p.id === playlistId);
-                            if (!pl && album) {
-                                const pillText = item.querySelector('.playlist-pill')?.textContent.trim();
-                                if (pillText) {
-                                    pl = album.playlists?.find(p => cleanTitle(p.title) === pillText);
-                                }
-                            }
-                            const plUrl = pl?.url || (pl?.id ? `https://www.youtube.com/playlist?list=${pl.id}` : null);
-                            if (plUrl) window.open(plUrl, '_blank');
-                            openSongMenuKey = null;
-                            renderSongs(searchInput.value);
-                        }
-                    });
+                    const pillText = item.querySelector('.playlist-pill')?.textContent.trim() || '';
+                    const context = { url, albumId, playlistId, pillText, key: menuKey };
+                    if (activeMenuContext && activeMenuContext.key === menuKey) {
+                        closeSongDropdown();
+                    } else {
+                        openSongDropdown(btn, context);
+                    }
                 });
             });
         }
@@ -1540,6 +1564,79 @@
             albumCountBadge.textContent = `${totalAlbums} album${totalAlbums !== 1 ? 's' : ''}`;
             songCountBadge.textContent = `▶ ${totalSongs} track${totalSongs !== 1 ? 's' : ''}`;
         }
+
+        // ============================================================
+        // DROPDOWN ACTIONS
+        // ============================================================
+        songDropdown.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-action]');
+            if (!btn || !activeMenuContext) return;
+            e.stopPropagation();
+            const action = btn.dataset.action;
+            const ctx = activeMenuContext;
+
+            if (action === 'copy-link') {
+                navigator.clipboard?.writeText(ctx.url).then(() => {
+                    const original = btn.innerHTML;
+                    btn.innerHTML = '<span class="mi">✓</span> Copied!';
+                    setTimeout(() => {
+                        btn.innerHTML = original;
+                        closeSongDropdown();
+                    }, 700);
+                }).catch(() => closeSongDropdown());
+                return;
+            }
+
+            const album = albumsData.find(a => a.id === ctx.albumId);
+            let pl = album?.playlists?.find(p => p.id === ctx.playlistId);
+            if (!pl && album && ctx.pillText) {
+                pl = album.playlists?.find(p => cleanTitle(p.title) === ctx.pillText);
+            }
+
+            if (action === 'open-playlist') {
+                if (album) {
+                    expandedAlbumId = album.id;
+                    if (pl) {
+                        activePlaylistFilter = {
+                            title: pl.title,
+                            albumName: album.name,
+                            color: pl.color || '#7851A9'
+                        };
+                    }
+                }
+                closeSongDropdown();
+                updateAll();
+                // scroll album into view
+                if (album) {
+                    requestAnimationFrame(() => {
+                        const card = albumGrid.querySelector(`.album-card[data-album-id="${CSS.escape(album.id)}"]`);
+                        card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    });
+                }
+                return;
+            }
+
+            if (action === 'open-youtube') {
+                const plUrl = pl?.url || (pl?.id ? `https://www.youtube.com/playlist?list=${pl.id}` : null);
+                if (plUrl) window.open(plUrl, '_blank');
+                closeSongDropdown();
+                return;
+            }
+        });
+
+        songDropdownBackdrop.addEventListener('click', closeSongDropdown);
+        songDropdownBackdrop.addEventListener('touchstart', closeSongDropdown, { passive: true });
+
+        // Reposition on scroll/resize, close if the song list is scrolled far
+        window.addEventListener('resize', repositionOpenDropdown);
+        window.addEventListener('scroll', repositionOpenDropdown, true);
+        songList.addEventListener('scroll', () => {
+            if (activeMenuContext) closeSongDropdown();
+        }, { passive: true });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && activeMenuContext) closeSongDropdown();
+        });
 
         // ============================================================
         // SEARCH & CLEAR
@@ -1560,6 +1657,7 @@
             refreshBtn.classList.add('spinning');
             clearAllCaches();
             allSongs = [];
+            closeSongDropdown();
             renderSkeletons(6);
 
             await loadAllData();
@@ -1570,6 +1668,7 @@
         let searchTimer;
         searchInput.addEventListener('input', () => {
             updateClearButton();
+            closeSongDropdown();
             clearTimeout(searchTimer);
             searchTimer = setTimeout(() => updateAll(), 150);
         });
@@ -1634,21 +1733,6 @@
 
             expandedAlbumId = (expandedAlbumId === albumId) ? null : albumId;
             renderAlbums(searchInput.value);
-        });
-
-        // close song menus on outside click / Escape
-        document.addEventListener('click', (e) => {
-            if (openSongMenuKey === null) return;
-            if (e.target.closest('.song-menu') || e.target.closest('.song-menu-btn')) return;
-            openSongMenuKey = null;
-            renderSongs(searchInput.value);
-        });
-
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && openSongMenuKey !== null) {
-                openSongMenuKey = null;
-                renderSongs(searchInput.value);
-            }
         });
 
         // ============================================================
