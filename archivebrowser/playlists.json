@@ -117,11 +117,18 @@
         "color": "#e38790"
       },
       {
-        "id": "PLGeSNhYJyDWw",
+        "id": "PLUsZB968MiYI",
         "title": "",
-        "url": "https://www.youtube.com/playlist?list=PLGeSNhYJyDWw",
-        "color": "#464646"
-      },
+        "url": "https://www.youtube.com/playlist?list=PLUsZB968MiYI",
+        "color": "#806258"
+      }
+    ]
+  },
+  {
+    "id": "",
+    "name": "Choral Festival",
+    "icon": "🎵",
+    "playlists": [
       {
         "id": "PLSunFEyY5n_I",
         "title": "",
@@ -135,10 +142,10 @@
         "color": "#77bee5"
       },
       {
-        "id": "PLUsZB968MiYI",
+        "id": "PLGeSNhYJyDWw",
         "title": "",
-        "url": "https://www.youtube.com/playlist?list=PLUsZB968MiYI",
-        "color": "#806258"
+        "url": "https://www.youtube.com/playlist?list=PLGeSNhYJyDWw",
+        "color": "#b8ce88"
       }
     ]
   }
