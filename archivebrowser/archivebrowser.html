@@ -607,7 +607,7 @@
             gap: 12px;
             align-content: start;
             align-items: start;
-            grid-auto-rows: min-content;   /* rows grow with content */
+            grid-auto-rows: min-content;
         }
 
         .album-card {
@@ -633,7 +633,7 @@
 
         .album-card.expanded {
             border-color: var(--album-accent, #7851A9);
-            grid-column: 1 / -1;   /* full row so siblings get pushed down */
+            grid-column: 1 / -1;
         }
 
         .album-card .album-icon {
@@ -856,7 +856,7 @@
             .song-title { font-size: 0.78rem; }
             .song-meta { font-size: 0.58rem; }
             .song-actions { opacity: 0.7; }
-            .album-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 10px; }
+            .album-grid { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
             .album-card { padding: 10px 10px 8px 10px; gap: 6px; border-radius: 10px; }
             .album-card .album-icon { width: 28px; height: 28px; font-size: 0.9rem; border-radius: 6px; }
             .album-card .album-name { font-size: 0.72rem; }
@@ -869,7 +869,6 @@
 
         @media (max-width: 380px) {
             .song-list.grid-view { grid-template-columns: 1fr; }
-            .album-grid { grid-template-columns: 1fr; }
             .header-left .subtitle { display: none; }
         }
 
