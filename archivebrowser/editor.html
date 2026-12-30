@@ -949,4 +949,337 @@
             });
 
             editorMain.querySelectorAll('[data-action="move-pl-up"]').forEach(btn => {
-                btn.addEventListener
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    movePlaylist(albumIdx, plIdx, plIdx - 1);
+                });
+            });
+            editorMain.querySelectorAll('[data-action="move-pl-down"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    movePlaylist(albumIdx, plIdx, plIdx + 1);
+                });
+            });
+
+            editorMain.querySelectorAll('[data-action="fetch-title"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+                    if (!pl) return;
+                    const source = pl.id || pl.url || '';
+                    doAutoTitleFetch(albumIdx, plIdx, source, true);
+                });
+            });
+
+            wireDragAndDrop();
+
+            updateJsonPreview();
+        }
+
+        function renderPlaylists(playlists, albumIdx) {
+            if (!playlists || playlists.length === 0) {
+                return `<div style="padding:8px 0;color:#555;font-size:0.75rem;font-style:italic;">No playlists — click "Add Playlist" below</div>`;
+            }
+            return playlists.map((pl, plIdx) => {
+                const color = pl.color || '#7851A9';
+                const isFirst = plIdx === 0;
+                const isLast = plIdx === playlists.length - 1;
+                return `
+                <div class="playlist-editor-item" data-pl-index="${plIdx}" data-album-index="${albumIdx}" draggable="true">
+                    <span class="drag-handle" title="Drag to reorder playlist" aria-hidden="true">⋮⋮</span>
+                    <div class="pl-field" style="flex:2;">
+                        <label>Playlist ID</label>
+                        <input type="text" value="${escapeHtml(pl.id || '')}" data-pl-field="id" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="PL...">
+                    </div>
+                    <div class="pl-field" style="flex:2;">
+                        <label>
+                            <span>Title</span>
+                            <button class="fetch-title-btn" data-action="fetch-title" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Fetch title from YouTube" aria-label="Fetch title">🔍</button>
+                            <span class="fetch-status" data-fetch-status="${albumIdx}:${plIdx}"></span>
+                        </label>
+                        <input type="text" value="${escapeHtml(pl.title || '')}" data-pl-field="title" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="Playlist title">
+                    </div>
+                    <div class="pl-field" style="flex:2;">
+                        <label>URL</label>
+                        <input type="text" value="${escapeHtml(pl.url || '')}" data-pl-field="url" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="https://youtube.com/playlist?list=...">
+                    </div>
+                    <div class="pl-field color-field-wrapper">
+                        <label>Color (hex)</label>
+                        <div class="hex-color-field">
+                            <input type="text" value="${escapeHtml(color)}" data-pl-field="color" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="#7851A9" maxlength="7" spellcheck="false" autocomplete="off">
+                            <div class="color-preview" style="background:${escapeHtml(color)};" title="Pick color">
+                                <input type="color" value="${escapeHtml(color.length === 7 ? color : '#7851A9')}" tabindex="-1">
+                            </div>
+                            <span class="hex-hint">invalid</span>
+                        </div>
+                    </div>
+                    <div class="move-controls" title="Move playlist up/down">
+                        <button class="move-btn" data-action="move-pl-up" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isFirst ? 'disabled' : ''} title="Move playlist up" aria-label="Move playlist up">▲</button>
+                        <button class="move-btn" data-action="move-pl-down" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isLast ? 'disabled' : ''} title="Move playlist down" aria-label="Move playlist down">▼</button>
+                    </div>
+                    <button class="icon-btn danger" data-action="delete-playlist" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Delete playlist" style="align-self:flex-end; margin-bottom:2px;">✕</button>
+                </div>
+            `;
+            }).join('');
+        }
+
+        // ============================================================
+        // AUTO TITLE FETCH
+        // ============================================================
+        const pendingFetches = new Map();
+
+        function scheduleAutoTitleFetch(albumIdx, plIdx) {
+            const key = `${albumIdx}:${plIdx}`;
+            if (pendingFetches.has(key)) clearTimeout(pendingFetches.get(key));
+            const t = setTimeout(() => {
+                pendingFetches.delete(key);
+                const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+                if (!pl) return;
+                const source = pl.id || pl.url || '';
+                if (!source) return;
+                doAutoTitleFetch(albumIdx, plIdx, source, false);
+            }, 700);
+            pendingFetches.set(key, t);
+        }
+
+        let fetchRunId = 0;
+
+        async function doAutoTitleFetch(albumIdx, plIdx, source, force) {
+            const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+            if (!pl) return;
+            const playlistId = extractPlaylistId(source);
+            if (!playlistId) {
+                setFetchStatus(albumIdx, plIdx, 'No valid playlist ID', true);
+                return;
+            }
+
+            const key = `${albumIdx}:${plIdx}`;
+            const runId = ++fetchRunId;
+
+            setFetchStatus(albumIdx, plIdx, 'Fetching…', false);
+            setFetchingClass(albumIdx, plIdx, true);
+
+            const title = await fetchPlaylistTitle(playlistId);
+
+            if (runId !== fetchRunId) { /* still allow completion per-field */ }
+
+            const current = albumsData[albumIdx]?.playlists?.[plIdx];
+            if (!current) return;
+
+            setFetchingClass(albumIdx, plIdx, false);
+
+            if (!title) {
+                setFetchStatus(albumIdx, plIdx, 'Could not fetch', true);
+                return;
+            }
+
+            const existing = (current.title || '').trim();
+            const auto = autoTitles.get(key);
+            const isAutoOrEmpty = !existing || (auto && auto.value === existing);
+
+            if (force || isAutoOrEmpty) {
+                current.title = title;
+                autoTitles.set(key, { value: title, id: playlistId });
+                const input = editorMain.querySelector(
+                    `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
+                );
+                if (input) input.value = title;
+                setFetchStatus(albumIdx, plIdx, 'Fetched ✓', false);
+                updateJsonPreview();
+            } else {
+                setFetchStatus(albumIdx, plIdx, 'Title kept (manual)', false);
+            }
+        }
+
+        function setFetchStatus(albumIdx, plIdx, text, isError) {
+            const el = editorMain.querySelector(`[data-fetch-status="${albumIdx}:${plIdx}"]`);
+            if (!el) return;
+            el.textContent = text;
+            el.classList.add('active');
+            el.classList.toggle('error', !!isError);
+            if (text && !/^Fetching/.test(text)) {
+                clearTimeout(el._hideT);
+                el._hideT = setTimeout(() => {
+                    el.classList.remove('active');
+                    el.classList.remove('error');
+                }, 2500);
+            }
+        }
+
+        function setFetchingClass(albumIdx, plIdx, on) {
+            const input = editorMain.querySelector(
+                `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
+            );
+            if (!input) return;
+            const field = input.closest('.pl-field');
+            field?.classList.toggle('fetching', on);
+        }
+
+        // ============================================================
+        // DRAG & DROP WIRING
+        // ============================================================
+        function wireDragAndDrop() {
+            editorMain.querySelectorAll('.album-editor-card').forEach(card => {
+                const albumIdx = parseInt(card.dataset.albumIndex);
+
+                card.addEventListener('dragstart', (e) => {
+                    if (e.target.closest('input, button, .hex-color-field')) {
+                        e.preventDefault();
+                        return;
+                    }
+                    dragState = { type: 'album', albumIndex: albumIdx };
+                    card.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', 'album:' + albumIdx);
+                });
+
+                card.addEventListener('dragend', () => {
+                    clearDragClasses();
+                    dragState = null;
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    if (!dragState) return;
+                    if (dragState.type !== 'album') return;
+                    if (dragState.albumIndex === albumIdx) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    card.classList.add('drag-over');
+                });
+
+                card.addEventListener('dragleave', (e) => {
+                    if (!card.contains(e.relatedTarget)) {
+                        card.classList.remove('drag-over');
+                    }
+                });
+
+                card.addEventListener('drop', (e) => {
+                    if (!dragState || dragState.type !== 'album') return;
+                    e.preventDefault();
+                    clearDragClasses();
+                    const from = dragState.albumIndex;
+                    const to = albumIdx;
+                    dragState = null;
+                    if (from === to) return;
+                    moveAlbum(from, to);
+                });
+            });
+
+            editorMain.querySelectorAll('.playlist-editor-item').forEach(item => {
+                const albumIdx = parseInt(item.dataset.albumIndex);
+                const plIdx = parseInt(item.dataset.plIndex);
+
+                item.addEventListener('dragstart', (e) => {
+                    if (e.target.closest('input, button, .hex-color-field')) {
+                        e.preventDefault();
+                        return;
+                    }
+                    e.stopPropagation();
+                    dragState = { type: 'playlist', albumIndex: albumIdx, plIndex: plIdx };
+                    item.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', 'playlist:' + albumIdx + ':' + plIdx);
+                });
+
+                item.addEventListener('dragend', () => {
+                    clearDragClasses();
+                    dragState = null;
+                });
+
+                item.addEventListener('dragover', (e) => {
+                    if (!dragState) return;
+                    if (dragState.type !== 'playlist') return;
+                    if (dragState.albumIndex !== albumIdx) return;
+                    if (dragState.plIndex === plIdx) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'move';
+                    item.classList.add('drag-over');
+                });
+
+                item.addEventListener('dragleave', (e) => {
+                    if (!item.contains(e.relatedTarget)) {
+                        item.classList.remove('drag-over');
+                    }
+                });
+
+                item.addEventListener('drop', (e) => {
+                    if (!dragState || dragState.type !== 'playlist') return;
+                    if (dragState.albumIndex !== albumIdx) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearDragClasses();
+                    const from = dragState.plIndex;
+                    const to = plIdx;
+                    dragState = null;
+                    if (from === to) return;
+                    movePlaylist(albumIdx, from, to);
+                });
+            });
+        }
+
+        function addAlbum() {
+            albumsData.push({
+                id: '',
+                name: 'New Album',
+                icon: '🎵',
+                playlists: []
+            });
+            renderEditor();
+            updateJsonPreview();
+            editorMain.scrollTo({ top: editorMain.scrollHeight, behavior: 'smooth' });
+        }
+
+        // ============================================================
+        // JSON PREVIEW
+        // ============================================================
+        function updateJsonPreview() {
+            const preview = document.getElementById('jsonPreview');
+            if (!preview) return;
+            const jsonString = JSON.stringify(albumsData, null, 2);
+            preview.innerHTML = `
+                <h3>📄 JSON Preview</h3>
+                <pre>${escapeHtml(jsonString)}</pre>
+            `;
+        }
+
+        // ============================================================
+        // HELPERS
+        // ============================================================
+        function escapeHtml(str) {
+            if (str === undefined || str === null) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function randomColor() {
+            const colors = ['#7851A9', '#964880', '#988f7d', '#1d9371', '#d47d61', '#ccc2b2', '#2c2758', '#35466c', '#572e47', '#534363', '#332c6a', '#265597', '#e38790', '#464646', '#6c9f90', '#77bee5', '#806258'];
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        // ============================================================
+        // BUTTON HANDLERS
+        // ============================================================
+        document.getElementById('loadBtn').addEventListener('click', loadFromFile);
+        document.getElementById('downloadBtn').addEventListener('click', downloadJson);
+        document.getElementById('copyJsonBtn').addEventListener('click', copyJson);
+
+        // ============================================================
+        // INIT
+        // ============================================================
+        (async function init() {
+            await loadFromFile();
+        })();
+    </script>
+</body>
+</html>
