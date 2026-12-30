@@ -406,8 +406,6 @@
             color: #fff;
         }
 
-        /* Floating dropdown — position:fixed so it is never clipped and
-           always paints above the song cards (z-index). */
         .song-menu {
             position: fixed;
             display: none;
@@ -783,7 +781,7 @@
             line-height: 1.3;
             position: relative;
             padding-right: 18px;
-            padding-left: 22px; /* room for menu button */
+            padding-left: 22px;
             min-width: 0;
             word-break: break-word;
         }
@@ -844,7 +842,6 @@
             border: 1px solid rgba(255, 255, 255, 0.15);
         }
 
-        /* Playlist dropdown — grows naturally, no clipping */
         .album-playlists {
             display: none;
             flex-direction: column;
@@ -890,6 +887,8 @@
             border-color: var(--pl-color, #7851A9);
             color: #fff;
         }
+
+        .album-playlist-item.empty { opacity: 0.55; }
 
         .album-playlist-item .pl-swatch {
             width: 8px;
@@ -1068,7 +1067,13 @@
 
     <script>
         // ============================================================
-        // DATA — loaded from playlists.json
+        // CONFIG
+        // ============================================================
+        const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyyEfAT3mETn4h8hMJrW4FFVUxLmV7kUmc8lPTGzxAr5MKXh4hw5H8Zke9iOZHsOOs4/exec';
+        const YT_API_KEY = 'AIzaSyD3HK2U7Kk0oe4mpyzZUhAX79lGBj1B8zE';
+
+        // ============================================================
+        // DATA — loaded from Google Sheet
         // ============================================================
         let albumsData = [];
 
@@ -1109,6 +1114,29 @@
                 }
                 keysToRemove.forEach(k => localStorage.removeItem(k));
             } catch {}
+        }
+
+        // ============================================================
+        // ID EXTRACTION — handles id, url, or either
+        // ============================================================
+        function extractPlaylistId(raw) {
+            const v = String(raw || '').trim();
+            if (!v) return '';
+            if (/^(PL|UU|FL|OL|LL|EL|UL)[A-Za-z0-9_-]{6,}$/.test(v)) return v;
+            try {
+                const url = new URL(v.startsWith('http') ? v : 'https://' + v);
+                const list = url.searchParams.get('list');
+                if (list) return list.trim();
+            } catch (_) { /* not a URL */ }
+            const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
+            if (m) return m[1];
+            if (/^[A-Za-z0-9_-]{10,}$/.test(v)) return v;
+            return '';
+        }
+
+        function resolvePlaylistId(pl) {
+            if (!pl) return '';
+            return extractPlaylistId(pl.id) || extractPlaylistId(pl.url) || '';
         }
 
         // ============================================================
@@ -1160,27 +1188,93 @@
             } catch { return null; }
         }
 
-        const INVIDIOUS_INSTANCES = [
-            'https://inv.nadeko.net',
-            'https://invidious.nerdvpn.de',
-            'https://yewtu.be',
-            'https://invidious.privacyredirect.com',
-            'https://vid.puffyan.us'
-        ];
-
         async function fetchPlaylistVideos(playlistId) {
             const cacheKey = `videos_${playlistId}`;
             const cached = getCached(cacheKey);
             if (cached) return cached;
 
-            const attempts = INVIDIOUS_INSTANCES.map(async (instance) => {
+            // 1) YouTube Data API v3 — full playlist, needs an API key
+            if (YT_API_KEY && !YT_API_KEY.startsWith('PASTE_')) {
+                try {
+                    const apiVideos = [];
+                    let pageToken = '';
+                    let safety = 0;
+                    do {
+                        const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlistId)}&key=${encodeURIComponent(YT_API_KEY)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+                        const res = await fetch(url);
+                        if (!res.ok) throw new Error('API status ' + res.status);
+                        const data = await res.json();
+                        if (data.error) throw new Error(data.error.message || 'API error');
+                        (data.items || []).forEach(item => {
+                            const s = item.snippet || {};
+                            const videoId = s.resourceId?.videoId || s.videoId;
+                            if (!videoId) return;
+                            apiVideos.push({
+                                videoId,
+                                title: s.title || 'Untitled track',
+                                author: s.videoOwnerChannelTitle || s.channelTitle || '',
+                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+                            });
+                        });
+                        pageToken = data.nextPageToken || '';
+                        safety++;
+                    } while (pageToken && safety < 20);
+
+                    if (apiVideos.length > 0) {
+                        setCache(cacheKey, apiVideos);
+                        return apiVideos;
+                    }
+                } catch (e) {
+                    console.warn('YouTube Data API failed for', playlistId, e);
+                }
+            }
+
+            // 2) YouTube RSS feed — reliable, no key, returns ~15 newest videos
+            try {
+                const rssUrl = `https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlistId)}`;
+                const res = await fetch(rssUrl);
+                if (res.ok) {
+                    const xml = await res.text();
+                    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+                    const entries = Array.from(doc.querySelectorAll('entry'));
+                    if (entries.length > 0) {
+                        const videos = entries.map(entry => {
+                            const videoId = entry.querySelector('id')?.textContent?.split(':').pop() || '';
+                            const title = entry.querySelector('title')?.textContent || 'Untitled track';
+                            const author = entry.querySelector('author > name')?.textContent || '';
+                            if (!videoId) return null;
+                            return {
+                                videoId,
+                                title,
+                                author,
+                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+                            };
+                        }).filter(Boolean);
+
+                        if (videos.length > 0) {
+                            setCache(cacheKey, videos);
+                            return videos;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('RSS fetch failed for', playlistId, e);
+            }
+
+            // 3) Fallback: Invidious (may or may not be up)
+            const instances = [
+                'https://inv.nadeko.net',
+                'https://invidious.nerdvpn.de',
+                'https://yewtu.be',
+                'https://invidious.privacyredirect.com',
+                'https://vid.puffyan.us'
+            ];
+
+            const attempts = instances.map(async (instance) => {
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 8000);
                 try {
-                    const response = await fetch(
-                        `${instance}/api/v1/playlists/${playlistId}`,
-                        { signal: controller.signal }
-                    );
+                    const response = await fetch(`${instance}/api/v1/playlists/${playlistId}`, { signal: controller.signal });
                     clearTimeout(timeout);
                     if (!response.ok) throw new Error('bad status');
                     const data = await response.json();
@@ -1201,7 +1295,10 @@
                 const videos = await Promise.any(attempts);
                 setCache(cacheKey, videos);
                 return videos;
-            } catch { return null; }
+            } catch (e) {
+                console.warn('All video sources failed for', playlistId, e);
+                return null;
+            }
         }
 
         // ============================================================
@@ -1287,7 +1384,6 @@
         }
 
         function positionSongMenu(anchorBtn) {
-            // measure after making it visible so we know its size
             const btnRect = anchorBtn.getBoundingClientRect();
             const menuRect = songMenu.getBoundingClientRect();
             const vw = window.innerWidth;
@@ -1297,7 +1393,6 @@
             let top = btnRect.bottom + 6;
             let left = btnRect.right - menuRect.width;
 
-            // if it would overflow the bottom, flip above the button
             if (top + menuRect.height > vh - margin) {
                 top = btnRect.top - menuRect.height - 6;
             }
@@ -1312,7 +1407,6 @@
         }
 
         function openSongMenuAt(anchorBtn, song) {
-            // toggle off if same button
             if (openSongMenu && openSongMenu._anchor === anchorBtn && songMenu.classList.contains('open')) {
                 closeSongMenu();
                 return;
@@ -1322,10 +1416,8 @@
             songMenu.classList.add('open');
             anchorBtn.setAttribute('aria-expanded', 'true');
 
-            // position now that it's displayed
             positionSongMenu(anchorBtn);
 
-            // keep it anchored while the list scrolls / resizes
             const closeOnScroll = () => closeSongMenu();
             songList.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
             albumGrid.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
@@ -1338,18 +1430,23 @@
         });
 
         // ============================================================
-        // LOAD PLAYLISTS.JSON
+        // LOAD CONFIG FROM GOOGLE SHEET
         // ============================================================
         async function loadConfig() {
+            if (!SHEET_URL || SHEET_URL.indexOf('PASTE_') === 0) {
+                console.error('SHEET_URL is not set');
+                return false;
+            }
             try {
-                const response = await fetch('playlists.json?t=' + Date.now());
+                const response = await fetch(SHEET_URL + '?t=' + Date.now());
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                const data = await response.json();
-                if (!Array.isArray(data)) throw new Error('playlists.json must be an array');
+                const text = await response.text();
+                const data = JSON.parse(text);
+                if (!Array.isArray(data)) throw new Error('Sheet cell must contain a JSON array');
                 albumsData = data;
                 return true;
             } catch (err) {
-                console.error('Failed to load playlists.json:', err);
+                console.error('Failed to load from Google Sheet:', err);
                 return false;
             }
         }
@@ -1359,9 +1456,9 @@
             if (!ok) {
                 songList.innerHTML = `
                     <div class="error-state" style="grid-column:1/-1;">
-                        ⚠️ Could not load <code>playlists.json</code><br><br>
-                        Make sure it exists next to this file.<br>
-                        Use the editor to create it.
+                        ⚠️ Could not load data from the Google Sheet<br><br>
+                        Check that the Apps Script is deployed with access <code>Anyone</code><br>
+                        and that <code>A1</code> contains a valid JSON array.
                     </div>
                 `;
                 albumGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No data loaded</div>`;
@@ -1374,9 +1471,14 @@
             renderSkeletons(6);
             allSongs = [];
 
+            // Resolve every playlist's ID from either pl.id or pl.url
             const uniquePlaylistIds = new Set();
             albumsData.forEach(album => (album.playlists || []).forEach(pl => {
-                if (pl.id) uniquePlaylistIds.add(pl.id);
+                const id = resolvePlaylistId(pl);
+                if (id) {
+                    uniquePlaylistIds.add(id);
+                    if (!pl.id) pl.id = id; // backfill so UI/filter matching works
+                }
             }));
 
             const titlePromises = Array.from(uniquePlaylistIds).map(async (id) => {
@@ -1406,12 +1508,15 @@
 
             for (const album of albumsData) {
                 for (const pl of (album.playlists || [])) {
-                    const task = fetchPlaylistVideos(pl.id).then(videos => {
+                    const id = resolvePlaylistId(pl);
+                    if (!id) {
+                        console.warn('Skipping playlist with no resolvable ID:', pl);
+                        continue;
+                    }
+                    const task = fetchPlaylistVideos(id).then(videos => {
                         // Only real video tracks are added to allSongs.
-                        // If a playlist fails to load (or has no videos),
-                        // we deliberately do NOT create a fake "playlist track".
-                        // The playlist still appears in the album browser with a
-                        // 0 count and remains clickable to open on YouTube.
+                        // Playlists that fail to load simply show 0 tracks
+                        // and stay clickable in the album browser.
                         if (videos && videos.length > 0) {
                             const songs = videos.map(v => ({
                                 ...v,
@@ -1419,12 +1524,12 @@
                                 albumIcon: album.icon,
                                 playlistTitle: pl.title,
                                 playlistUrl: pl.url,
-                                playlistId: pl.id,
+                                playlistId: id,
                                 playlistColor: pl.color || '#7851A9'
                             }));
                             allSongs.push(...songs);
+                            updateAll();
                         }
-                        updateAll();
                     });
                     allTasks.push(task);
                 }
@@ -1476,7 +1581,7 @@
                         activePlaylistFilter.title === pl.title &&
                         activePlaylistFilter.albumName === album.name;
                     return `
-                        <button type="button" class="album-playlist-item ${isActive ? 'active' : ''}"
+                        <button type="button" class="album-playlist-item ${isActive ? 'active' : ''} ${count === 0 ? 'empty' : ''}"
                                 data-playlist-id="${escapeHtml(pl.id)}"
                                 style="--pl-color: ${pl.color || '#7851A9'};">
                             <span class="pl-swatch"></span>
@@ -1612,7 +1717,6 @@
                     const item = btn.closest('.song-item');
                     if (!item) return;
 
-                    // find matching song object
                     const song = allSongs.find(s => {
                         const u = s.videoId
                             ? `https://www.youtube.com/watch?v=${s.videoId}`
@@ -1672,7 +1776,6 @@
             }
 
             if (action === 'open-playlist') {
-                // open album + playlist in archive browser
                 closeSongMenu();
                 const album = albumsData.find(a => a.name === song.albumName);
                 if (album) {
@@ -1682,7 +1785,6 @@
                         albumName: song.albumName,
                         color: song.color || '#7851A9'
                     };
-                    // scroll album into view
                     setTimeout(() => {
                         const card = albumGrid.querySelector(`.album-card[data-album-id="${CSS.escape(album.id)}"]`);
                         card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1784,7 +1886,6 @@
         }
 
         albumGrid.addEventListener('click', (e) => {
-            // --- three-dot menu button ---
             const menuBtn = e.target.closest('.card-menu-btn');
             if (menuBtn) {
                 e.stopPropagation();
@@ -1795,7 +1896,6 @@
                 return;
             }
 
-            // --- menu action ---
             const actionBtn = e.target.closest('.card-menu button[data-action]');
             if (actionBtn) {
                 e.stopPropagation();
@@ -1816,7 +1916,6 @@
                         setTimeout(() => btn.innerHTML = original, 1000);
                     });
                 } else if (action === 'open-playlist') {
-                    // open album in archivebrowser: expand album + select first playlist
                     expandedAlbumId = albumId;
                     if (firstPl) {
                         activePlaylistFilter = {
@@ -1836,7 +1935,6 @@
                 return;
             }
 
-            // --- playlist item ---
             const plItem = e.target.closest('.album-playlist-item');
             if (plItem) {
                 e.stopPropagation();
@@ -1863,7 +1961,6 @@
                 return;
             }
 
-            // --- card itself: expand/collapse ---
             const card = e.target.closest('.album-card');
             if (!card) return;
             const albumId = card.dataset.albumId;
@@ -1873,7 +1970,6 @@
             renderAlbums(searchInput.value);
         });
 
-        // close menu on outside click / Escape
         document.addEventListener('click', (e) => {
             if (openMenuAlbumId === null) return;
             if (e.target.closest('.card-menu') || e.target.closest('.card-menu-btn')) return;
