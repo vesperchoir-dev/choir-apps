@@ -986,6 +986,29 @@
         }
 
         // ============================================================
+        // ID EXTRACTION — handles id, url, or either
+        // ============================================================
+        function extractPlaylistId(raw) {
+            const v = String(raw || '').trim();
+            if (!v) return '';
+            if (/^(PL|UU|FL|OL|LL|EL|UL)[A-Za-z0-9_-]{6,}$/.test(v)) return v;
+            try {
+                const url = new URL(v.startsWith('http') ? v : 'https://' + v);
+                const list = url.searchParams.get('list');
+                if (list) return list.trim();
+            } catch (_) { /* not a URL */ }
+            const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
+            if (m) return m[1];
+            if (/^[A-Za-z0-9_-]{10,}$/.test(v)) return v;
+            return '';
+        }
+
+        function resolvePlaylistId(pl) {
+            if (!pl) return '';
+            return extractPlaylistId(pl.id) || extractPlaylistId(pl.url) || '';
+        }
+
+        // ============================================================
         // VIEW PREFERENCE
         // ============================================================
         function isMobileViewport() {
@@ -1254,9 +1277,14 @@
             renderSkeletons(6);
             allSongs = [];
 
+            // Resolve every playlist's ID from either pl.id or pl.url
             const uniquePlaylistIds = new Set();
             albumsData.forEach(album => (album.playlists || []).forEach(pl => {
-                if (pl.id) uniquePlaylistIds.add(pl.id);
+                const id = resolvePlaylistId(pl);
+                if (id) {
+                    uniquePlaylistIds.add(id);
+                    if (!pl.id) pl.id = id; // backfill so UI/filter matching works
+                }
             }));
 
             const titlePromises = Array.from(uniquePlaylistIds).map(async (id) => {
@@ -1286,7 +1314,12 @@
 
             for (const album of albumsData) {
                 for (const pl of (album.playlists || [])) {
-                    const task = fetchPlaylistVideos(pl.id).then(videos => {
+                    const id = resolvePlaylistId(pl);
+                    if (!id) {
+                        console.warn('Skipping playlist with no resolvable ID:', pl);
+                        continue;
+                    }
+                    const task = fetchPlaylistVideos(id).then(videos => {
                         if (videos && videos.length > 0) {
                             const songs = videos.map(v => ({
                                 ...v,
