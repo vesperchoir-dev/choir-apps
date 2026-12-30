@@ -936,9 +936,10 @@
 
     <script>
         // ============================================================
-        // CONFIG — Google Sheet endpoint (same one the editor uses)
+        // CONFIG
         // ============================================================
         const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyyEfAT3mETn4h8hMJrW4FFVUxLmV7kUmc8lPTGzxAr5MKXh4hw5H8Zke9iOZHsOOs4/exec';
+        const YT_API_KEY = 'PASTE_YOUR_YOUTUBE_DATA_API_KEY_HERE';
 
         // ============================================================
         // DATA
@@ -1038,7 +1039,43 @@
             const cached = getCached(cacheKey);
             if (cached) return cached;
 
-            // 1) YouTube RSS feed — reliable, no key, CORS-friendly, returns ~15 newest videos
+            // 1) YouTube Data API v3 — full playlist, needs an API key
+            if (YT_API_KEY && !YT_API_KEY.startsWith('PASTE_')) {
+                try {
+                    const apiVideos = [];
+                    let pageToken = '';
+                    let safety = 0;
+                    do {
+                        const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlistId)}&key=${encodeURIComponent(YT_API_KEY)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+                        const res = await fetch(url);
+                        if (!res.ok) throw new Error('API status ' + res.status);
+                        const data = await res.json();
+                        if (data.error) throw new Error(data.error.message || 'API error');
+                        (data.items || []).forEach(item => {
+                            const s = item.snippet || {};
+                            const videoId = s.resourceId?.videoId || s.videoId;
+                            if (!videoId) return;
+                            apiVideos.push({
+                                videoId,
+                                title: s.title || 'Untitled track',
+                                author: s.videoOwnerChannelTitle || s.channelTitle || '',
+                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+                            });
+                        });
+                        pageToken = data.nextPageToken || '';
+                        safety++;
+                    } while (pageToken && safety < 20);
+
+                    if (apiVideos.length > 0) {
+                        setCache(cacheKey, apiVideos);
+                        return apiVideos;
+                    }
+                } catch (e) {
+                    console.warn('YouTube Data API failed for', playlistId, e);
+                }
+            }
+
+            // 2) YouTube RSS feed — reliable, no key, returns ~15 newest videos
             try {
                 const rssUrl = `https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlistId)}`;
                 const res = await fetch(rssUrl);
@@ -1070,7 +1107,7 @@
                 console.warn('RSS fetch failed for', playlistId, e);
             }
 
-            // 2) Fallback: Invidious (may or may not be up)
+            // 3) Fallback: Invidious (may or may not be up)
             const instances = [
                 'https://inv.nadeko.net',
                 'https://invidious.nerdvpn.de',
