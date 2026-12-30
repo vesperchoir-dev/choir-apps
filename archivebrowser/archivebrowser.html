@@ -663,6 +663,76 @@
             color: #fff;
         }
 
+        /* ---------- SORT CONTROL ---------- */
+        .sort-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .sort-label {
+            font-size: 0.6rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #666;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .sort-select-wrap {
+            position: relative;
+        }
+
+        .sort-select {
+            appearance: none;
+            -webkit-appearance: none;
+            background: #1f1f1f;
+            border: 1px solid #333;
+            color: #ddd;
+            font-size: 0.7rem;
+            font-family: 'Inter', sans-serif;
+            font-weight: 500;
+            padding: 6px 26px 6px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            line-height: 1.2;
+        }
+
+        .sort-select:hover {
+            border-color: #7851A9;
+            color: #fff;
+        }
+
+        .sort-select:focus {
+            outline: none;
+            border-color: #7851A9;
+            background: #2a2a2a;
+            color: #fff;
+        }
+
+        .sort-select option:disabled {
+            color: #555;
+            font-style: italic;
+        }
+
+        .sort-select:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .sort-select-wrap::after {
+            content: '▾';
+            position: absolute;
+            right: 9px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 0.6rem;
+            color: #777;
+            pointer-events: none;
+        }
+
         /* ---------- ALBUM GRID ---------- */
         .album-grid {
             flex: 1;
@@ -703,26 +773,26 @@
             grid-column: 1 / -1;
         }
 
-        /* top strip: icon + color dots (left), nothing else */
+        /* top strip: icon + color dots */
         .album-card .album-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
             min-width: 0;
-            min-height: 22px;
+            min-height: 30px;
         }
 
         .album-card .album-icon {
-            font-size: 1.15rem;
+            font-size: 1rem;
             line-height: 1;
             flex-shrink: 0;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 24px;
-            height: 24px;
-            border-radius: 6px;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
             background: color-mix(in srgb, var(--album-accent, #7851A9) 15%, transparent);
             border: 1px solid color-mix(in srgb, var(--album-accent, #7851A9) 40%, transparent);
         }
@@ -748,7 +818,7 @@
             border: 1px solid rgba(255, 255, 255, 0.15);
         }
 
-        /* bottom-right three-dot menu button lives in the meta row */
+        /* meta row holds count (left) and three-dot menu (bottom-right) */
         .album-card .album-meta {
             display: flex;
             justify-content: space-between;
@@ -787,7 +857,7 @@
             color: #fff;
         }
 
-        /* dropdown anchored to the bottom-right of the card header */
+        /* dropdown anchored above the button */
         .card-menu {
             display: none;
             position: absolute;
@@ -999,6 +1069,8 @@
             .song-header .song-total { font-size: 0.6rem; padding: 3px 8px; }
             .view-toggle { padding: 2px; }
             .view-toggle button { padding: 5px 8px; font-size: 0.65rem; }
+            .sort-label { display: none; }
+            .sort-select { font-size: 0.65rem; padding: 5px 22px 5px 8px; }
             .song-list.grid-view { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 12px 14px 12px; }
             .song-list.grid-view .song-item { padding: 10px; gap: 8px; border-radius: 10px; }
             .song-list.grid-view .song-title { font-size: 0.72rem; }
@@ -1013,6 +1085,7 @@
             .album-card { padding: 10px 10px 8px 10px; gap: 6px; border-radius: 10px; }
             .album-card .album-name { font-size: 0.72rem; }
             .album-card .playlist-count { font-size: 0.55rem; padding: 2px 6px; }
+            .album-card .album-icon { width: 26px; height: 26px; font-size: 0.9rem; border-radius: 7px; }
             .browser-toolbar { padding: 10px 12px; }
             .browser-toolbar input[type="text"] { padding: 8px 30px 8px 30px; font-size: 0.72rem; }
             .browser-toolbar .search-icon { left: 9px; font-size: 0.75rem; }
@@ -1070,6 +1143,16 @@
                         <button data-view="list">List</button>
                         <button class="active" data-view="grid">Grid</button>
                     </div>
+                    <div class="sort-control">
+                        <span class="sort-label">Sort</span>
+                        <div class="sort-select-wrap">
+                            <select class="sort-select" id="sortSelect" aria-label="Sort songs">
+                                <option value="name">By Name</option>
+                                <option value="date">By Date</option>
+                                <option value="playlist" id="sortPlaylistOption">By Playlist</option>
+                            </select>
+                        </div>
+                    </div>
                     <div class="song-total" id="songTotal">0 tracks</div>
                 </div>
                 <div class="song-list grid-view" id="songList"></div>
@@ -1113,6 +1196,7 @@
         const CACHE_TTL = 1000 * 60 * 60 * 6;
         const CACHE_PREFIX = 'archive_browser_v2_';
         const VIEW_STORAGE_KEY = 'archive_browser_view';
+        const SORT_STORAGE_KEY = 'archive_browser_sort';
 
         function getCached(key) {
             try {
@@ -1196,6 +1280,74 @@
                 b.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
             songList.classList.toggle('grid-view', view === 'grid');
+        }
+
+        // ============================================================
+        // SORT PREFERENCE
+        // ============================================================
+        let currentSort = 'name';
+
+        function loadSortPreference() {
+            try {
+                const saved = localStorage.getItem(SORT_STORAGE_KEY);
+                if (saved === 'name' || saved === 'date' || saved === 'playlist') return saved;
+            } catch {}
+            return 'name';
+        }
+
+        function saveSortPreference(sort) {
+            try { localStorage.setItem(SORT_STORAGE_KEY, sort); } catch {}
+        }
+
+        // ============================================================
+        // DATE CODE PARSING
+        // Title format: "Song Name | [code]"
+        // code = CHARACTERS + YearMonthDay (8 digits) + optional A-Z suffix
+        // e.g. MW20250910, CF20170225A, CF20170225B
+        // ============================================================
+        const DATE_CODE_RE = /([A-Za-z]+)(\d{8})([A-Za-z]?)\s*$/;
+
+        function parseDateCode(title) {
+            if (!title) return null;
+            const t = String(title).trim();
+            const pipeIdx = t.lastIndexOf('|');
+            const tail = pipeIdx >= 0 ? t.slice(pipeIdx + 1).trim() : t;
+            const m = tail.match(DATE_CODE_RE);
+            if (!m) return null;
+            const [, , digits, suffix] = m;
+            return {
+                dateKey: digits,                 // 'YYYYMMDD'
+                suffix: (suffix || '').toUpperCase(),
+                raw: m[0]
+            };
+        }
+
+        function sortKeyForSong(song, sortBy) {
+            if (sortBy === 'name') {
+                return cleanTitle(song.title).toLowerCase();
+            }
+            if (sortBy === 'playlist') {
+                return (cleanTitle(song.playlistTitle || '') + '||' + cleanTitle(song.title)).toLowerCase();
+            }
+            // date
+            const code = parseDateCode(song.title);
+            if (code) {
+                return code.dateKey + '|' + code.suffix + '|' + cleanTitle(song.title).toLowerCase();
+            }
+            // songs without a parseable date go to the end
+            return '99999999|~|' + cleanTitle(song.title).toLowerCase();
+        }
+
+        function sortSongs(songs, sortBy) {
+            const copy = songs.slice();
+            copy.sort((a, b) => {
+                const ka = sortKeyForSong(a, sortBy);
+                const kb = sortKeyForSong(b, sortBy);
+                if (ka < kb) return -1;
+                if (ka > kb) return 1;
+                return 0;
+            });
+            return copy;
         }
 
         // ============================================================
@@ -1353,6 +1505,8 @@
         const activeFilter = document.getElementById('activeFilter');
         const activeFilterName = document.getElementById('activeFilterName');
         const activeFilterClear = document.getElementById('activeFilterClear');
+        const sortSelect = document.getElementById('sortSelect');
+        const sortPlaylistOption = document.getElementById('sortPlaylistOption');
 
         // ============================================================
         // HELPERS
@@ -1398,6 +1552,17 @@
             } else {
                 activeFilter.classList.remove('visible');
                 activeFilterName.textContent = '';
+            }
+            updateSortAvailability();
+        }
+
+        function updateSortAvailability() {
+            const playlistSortDisabled = !!activePlaylistFilter;
+            sortPlaylistOption.disabled = playlistSortDisabled;
+            if (playlistSortDisabled && currentSort === 'playlist') {
+                currentSort = 'name';
+                sortSelect.value = 'name';
+                saveSortPreference('name');
             }
         }
 
@@ -1680,6 +1845,10 @@
                 );
             }
 
+            // apply sort
+            const effectiveSort = (activePlaylistFilter && currentSort === 'playlist') ? 'name' : currentSort;
+            filtered = sortSongs(filtered, effectiveSort);
+
             songTotal.textContent = `${filtered.length} video${filtered.length !== 1 ? 's' : ''}`;
 
             if (filtered.length === 0) {
@@ -1894,6 +2063,21 @@
         });
 
         // ============================================================
+        // SORT CONTROL
+        // ============================================================
+        sortSelect.addEventListener('change', () => {
+            const val = sortSelect.value;
+            if (val === 'playlist' && activePlaylistFilter) {
+                // shouldn't happen (option disabled) but guard anyway
+                sortSelect.value = currentSort;
+                return;
+            }
+            currentSort = val;
+            saveSortPreference(val);
+            renderSongs(searchInput.value);
+        });
+
+        // ============================================================
         // VIEW TOGGLE — persisted
         // ============================================================
         const viewButtons = document.querySelectorAll('.view-toggle button');
@@ -2020,6 +2204,9 @@
         // ============================================================
         renderSkeletons(6);
         applyView(loadViewPreference());
+        currentSort = loadSortPreference();
+        sortSelect.value = currentSort;
+        updateSortAvailability();
         loadAllData();
         updateClearButton();
         updateActiveFilterUI();
