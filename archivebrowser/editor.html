@@ -124,6 +124,14 @@
             gap: 16px;
             transition: 0.2s;
             border-left: 4px solid var(--accent, #7851A9);
+            position: relative;
+        }
+        .album-editor-card.dragging {
+            opacity: 0.45;
+        }
+        .album-editor-card.drag-over {
+            border-color: #7851A9;
+            box-shadow: 0 0 0 2px rgba(120, 81, 169, 0.35);
         }
         .album-editor-header {
             display: flex;
@@ -169,6 +177,31 @@
             cursor: pointer;
             width: 70px;
             flex-shrink: 0;
+        }
+
+        /* Drag handle */
+        .drag-handle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 34px;
+            border-radius: 6px;
+            color: #666;
+            cursor: grab;
+            user-select: none;
+            flex-shrink: 0;
+            font-size: 1.1rem;
+            line-height: 1;
+            letter-spacing: -2px;
+            transition: 0.15s;
+        }
+        .drag-handle:hover {
+            color: #bbb;
+            background: #1f1f1f;
+        }
+        .drag-handle:active {
+            cursor: grabbing;
         }
 
         /* Hex color field with preview + optional picker */
@@ -250,6 +283,13 @@
         .playlist-editor-item:hover {
             border-color: #3a3a3a;
         }
+        .playlist-editor-item.dragging {
+            opacity: 0.45;
+        }
+        .playlist-editor-item.drag-over {
+            border-color: #7851A9;
+            box-shadow: 0 0 0 2px rgba(120, 81, 169, 0.35);
+        }
         .playlist-editor-item .pl-field {
             display: flex;
             flex-direction: column;
@@ -290,6 +330,34 @@
         .icon-btn.danger:hover {
             background: #2a1a1a;
             color: #e88;
+        }
+        .move-btn {
+            background: transparent;
+            border: 1px solid #2a2a2a;
+            color: #777;
+            cursor: pointer;
+            font-size: 0.7rem;
+            padding: 3px 6px;
+            border-radius: 5px;
+            line-height: 1;
+            flex-shrink: 0;
+            transition: 0.15s;
+            font-family: 'Inter', sans-serif;
+        }
+        .move-btn:hover:not(:disabled) {
+            border-color: #7851A9;
+            color: #fff;
+            background: #1f1f1f;
+        }
+        .move-btn:disabled {
+            opacity: 0.25;
+            cursor: not-allowed;
+        }
+        .move-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            flex-shrink: 0;
         }
         .album-actions {
             display: flex;
@@ -375,6 +443,7 @@
             .playlist-editor-item { flex-direction: column; align-items: stretch; }
             .playlist-editor-item .pl-field { min-width: 100%; }
             .playlist-editor-item .pl-field.color-field-wrapper { flex: 1; min-width: 100%; }
+            .playlist-editor-item .move-controls { flex-direction: row; }
         }
     </style>
 </head>
@@ -508,6 +577,42 @@
         }
 
         // ============================================================
+        // REORDER HELPERS
+        // ============================================================
+        function moveAlbum(fromIndex, toIndex) {
+            if (fromIndex === toIndex) return;
+            if (fromIndex < 0 || fromIndex >= albumsData.length) return;
+            if (toIndex < 0 || toIndex >= albumsData.length) return;
+            const [moved] = albumsData.splice(fromIndex, 1);
+            albumsData.splice(toIndex, 0, moved);
+            renderEditor();
+            updateJsonPreview();
+        }
+
+        function movePlaylist(albumIndex, fromIndex, toIndex) {
+            const playlists = albumsData[albumIndex]?.playlists;
+            if (!playlists) return;
+            if (fromIndex === toIndex) return;
+            if (fromIndex < 0 || fromIndex >= playlists.length) return;
+            if (toIndex < 0 || toIndex >= playlists.length) return;
+            const [moved] = playlists.splice(fromIndex, 1);
+            playlists.splice(toIndex, 0, moved);
+            renderEditor();
+            updateJsonPreview();
+        }
+
+        // ============================================================
+        // DRAG & DROP STATE
+        // ============================================================
+        let dragState = null; // { type: 'album'|'playlist', albumIndex, plIndex }
+
+        function clearDragClasses() {
+            editorMain.querySelectorAll('.dragging, .drag-over').forEach(el => {
+                el.classList.remove('dragging', 'drag-over');
+            });
+        }
+
+        // ============================================================
         // RENDER EDITOR
         // ============================================================
         function renderEditor() {
@@ -529,9 +634,11 @@
             let html = '';
             albumsData.forEach((album, albumIndex) => {
                 const accent = album.playlists?.[0]?.color || '#7851A9';
+                const playlistCount = (album.playlists || []).length;
                 html += `
-                    <div class="album-editor-card" data-album-index="${albumIndex}" style="--accent: ${accent};">
+                    <div class="album-editor-card" data-album-index="${albumIndex}" style="--accent: ${accent};" draggable="true">
                         <div class="album-editor-header">
+                            <span class="drag-handle" title="Drag to reorder album" aria-hidden="true">⋮⋮</span>
                             <div class="field" style="flex:2;">
                                 <label>Album Name</label>
                                 <input type="text" value="${escapeHtml(album.name)}" data-field="name" data-album="${albumIndex}" placeholder="Album name">
@@ -544,6 +651,10 @@
                                 <label>ID (optional)</label>
                                 <input type="text" value="${escapeHtml(album.id || '')}" data-field="id" data-album="${albumIndex}" placeholder="auto">
                             </div>
+                            <div class="move-controls" title="Move album up/down">
+                                <button class="move-btn" data-action="move-album-up" data-album="${albumIndex}" ${albumIndex === 0 ? 'disabled' : ''} title="Move album up" aria-label="Move album up">▲</button>
+                                <button class="move-btn" data-action="move-album-down" data-album="${albumIndex}" ${albumIndex === albumsData.length - 1 ? 'disabled' : ''} title="Move album down" aria-label="Move album down">▼</button>
+                            </div>
                             <button class="icon-btn danger" data-action="delete-album" data-album="${albumIndex}" title="Delete album" style="font-size:1.2rem; align-self:flex-end;">🗑️</button>
                         </div>
                         <div class="playlist-editor-list" id="playlistList-${albumIndex}">
@@ -551,7 +662,7 @@
                         </div>
                         <div class="album-actions">
                             <button class="btn btn-sm" data-action="add-playlist" data-album="${albumIndex}">+ Add Playlist</button>
-                            <span class="badge-small">${(album.playlists || []).length} playlist${(album.playlists || []).length !== 1 ? 's' : ''}</span>
+                            <span class="badge-small">${playlistCount} playlist${playlistCount !== 1 ? 's' : ''}</span>
                         </div>
                     </div>
                 `;
@@ -590,6 +701,22 @@
                         renderEditor();
                         updateJsonPreview();
                     }
+                });
+            });
+
+            // Move album up/down
+            editorMain.querySelectorAll('[data-action="move-album-up"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    if (isNaN(albumIdx)) return;
+                    moveAlbum(albumIdx, albumIdx - 1);
+                });
+            });
+            editorMain.querySelectorAll('[data-action="move-album-down"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    if (isNaN(albumIdx)) return;
+                    moveAlbum(albumIdx, albumIdx + 1);
                 });
             });
 
@@ -706,6 +833,27 @@
                 });
             });
 
+            // Move playlist up/down
+            editorMain.querySelectorAll('[data-action="move-pl-up"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    movePlaylist(albumIdx, plIdx, plIdx - 1);
+                });
+            });
+            editorMain.querySelectorAll('[data-action="move-pl-down"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    movePlaylist(albumIdx, plIdx, plIdx + 1);
+                });
+            });
+
+            // Drag & drop wiring
+            wireDragAndDrop();
+
             updateJsonPreview();
         }
 
@@ -715,8 +863,11 @@
             }
             return playlists.map((pl, plIdx) => {
                 const color = pl.color || '#7851A9';
+                const isFirst = plIdx === 0;
+                const isLast = plIdx === playlists.length - 1;
                 return `
-                <div class="playlist-editor-item" data-pl-index="${plIdx}">
+                <div class="playlist-editor-item" data-pl-index="${plIdx}" data-album-index="${albumIdx}" draggable="true">
+                    <span class="drag-handle" title="Drag to reorder playlist" aria-hidden="true">⋮⋮</span>
                     <div class="pl-field" style="flex:2;">
                         <label>Playlist ID</label>
                         <input type="text" value="${escapeHtml(pl.id || '')}" data-pl-field="id" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="PL...">
@@ -739,10 +890,124 @@
                             <span class="hex-hint">invalid</span>
                         </div>
                     </div>
+                    <div class="move-controls" title="Move playlist up/down">
+                        <button class="move-btn" data-action="move-pl-up" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isFirst ? 'disabled' : ''} title="Move playlist up" aria-label="Move playlist up">▲</button>
+                        <button class="move-btn" data-action="move-pl-down" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isLast ? 'disabled' : ''} title="Move playlist down" aria-label="Move playlist down">▼</button>
+                    </div>
                     <button class="icon-btn danger" data-action="delete-playlist" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Delete playlist" style="align-self:flex-end; margin-bottom:2px;">✕</button>
                 </div>
             `;
             }).join('');
+        }
+
+        // ============================================================
+        // DRAG & DROP WIRING
+        // ============================================================
+        function wireDragAndDrop() {
+            // ALBUMS
+            editorMain.querySelectorAll('.album-editor-card').forEach(card => {
+                const albumIdx = parseInt(card.dataset.albumIndex);
+
+                card.addEventListener('dragstart', (e) => {
+                    // Don't start dragging if the user is editing an input
+                    if (e.target.closest('input, button, .hex-color-field')) {
+                        e.preventDefault();
+                        return;
+                    }
+                    dragState = { type: 'album', albumIndex: albumIdx };
+                    card.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', 'album:' + albumIdx);
+                });
+
+                card.addEventListener('dragend', () => {
+                    clearDragClasses();
+                    dragState = null;
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    if (!dragState) return;
+                    // Only allow album-on-album
+                    if (dragState.type !== 'album') return;
+                    if (dragState.albumIndex === albumIdx) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    card.classList.add('drag-over');
+                });
+
+                card.addEventListener('dragleave', (e) => {
+                    // Only remove if leaving the card itself, not a child
+                    if (!card.contains(e.relatedTarget)) {
+                        card.classList.remove('drag-over');
+                    }
+                });
+
+                card.addEventListener('drop', (e) => {
+                    if (!dragState || dragState.type !== 'album') return;
+                    e.preventDefault();
+                    clearDragClasses();
+                    const from = dragState.albumIndex;
+                    const to = albumIdx;
+                    dragState = null;
+                    if (from === to) return;
+                    moveAlbum(from, to);
+                });
+            });
+
+            // PLAYLISTS
+            editorMain.querySelectorAll('.playlist-editor-item').forEach(item => {
+                const albumIdx = parseInt(item.dataset.albumIndex);
+                const plIdx = parseInt(item.dataset.plIndex);
+
+                item.addEventListener('dragstart', (e) => {
+                    // Don't start dragging if the user is editing an input
+                    if (e.target.closest('input, button, .hex-color-field')) {
+                        e.preventDefault();
+                        return;
+                    }
+                    // Prevent album drag from starting when dragging a playlist
+                    e.stopPropagation();
+                    dragState = { type: 'playlist', albumIndex: albumIdx, plIndex: plIdx };
+                    item.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', 'playlist:' + albumIdx + ':' + plIdx);
+                });
+
+                item.addEventListener('dragend', () => {
+                    clearDragClasses();
+                    dragState = null;
+                });
+
+                item.addEventListener('dragover', (e) => {
+                    if (!dragState) return;
+                    if (dragState.type !== 'playlist') return;
+                    if (dragState.albumIndex !== albumIdx) return; // only within same album
+                    if (dragState.plIndex === plIdx) return;
+                    e.preventDefault();
+                    e.stopPropagation(); // prevent album drop
+                    e.dataTransfer.dropEffect = 'move';
+                    item.classList.add('drag-over');
+                });
+
+                item.addEventListener('dragleave', (e) => {
+                    if (!item.contains(e.relatedTarget)) {
+                        item.classList.remove('drag-over');
+                    }
+                });
+
+                item.addEventListener('drop', (e) => {
+                    if (!dragState || dragState.type !== 'playlist') return;
+                    if (dragState.albumIndex !== albumIdx) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    clearDragClasses();
+                    const from = dragState.plIndex;
+                    const to = plIdx;
+                    dragState = null;
+                    if (from === to) return;
+                    movePlaylist(albumIdx, from, to);
+                });
+            });
         }
 
         function addAlbum() {
