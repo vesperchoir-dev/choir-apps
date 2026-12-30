@@ -179,7 +179,6 @@
             flex-shrink: 0;
         }
 
-        /* Drag handle */
         .drag-handle {
             display: inline-flex;
             align-items: center;
@@ -204,7 +203,6 @@
             cursor: grabbing;
         }
 
-        /* Hex color field with preview + optional picker */
         .hex-color-field {
             display: flex;
             align-items: center;
@@ -441,7 +439,6 @@
             color: #aaa;
         }
 
-        /* Title fetch status + button */
         .title-label-row {
             display: flex;
             align-items: center;
@@ -503,13 +500,13 @@
         <div class="editor-header">
             <h1>
                 Archive Playlist Editor
-                <span id="statusBadge">playlists.json</span>
+                <span id="statusBadge">Google Sheet</span>
             </h1>
             <div class="button-group">
-                <button class="btn" id="loadBtn" title="Reload from file">↻ Reload</button>
-                <a class="btn btn-primary" id="saveBtn" title="Open Github" href="https://github.com/vesperchoir-dev/choir-apps/upload/main/archivebrowser">Open Github</a>
+                <button class="btn" id="loadBtn" title="Reload from sheet">↻ Reload</button>
+                <a class="btn btn-primary" id="saveBtn" title="Open the Google Sheet" href="#" target="_blank" rel="noopener">Open Sheet</a>
                 <button class="btn" id="downloadBtn" title="Download JSON">⬇ Download</button>
-                <button class="btn" id="copyJsonBtn" title="Copy JSON">📋 Copy</button>
+                <button class="btn" id="copyJsonBtn" title="Copy JSON (paste into the sheet cell)">📋 Copy</button>
             </div>
         </div>
         <div class="editor-main" id="editorMain">
@@ -520,16 +517,28 @@
 
     <script>
         // ============================================================
+        // CONFIG — fill these in
+        // ============================================================
+        // The /exec URL from your Apps Script deployment (read-only).
+        const SHEET_URL = 'PASTE_YOUR_APPS_SCRIPT_EXEC_URL_HERE';
+        // The normal Google Sheets edit URL, so the "Open Sheet" button works.
+        const SHEET_EDIT_URL = 'PASTE_YOUR_SHEET_EDIT_URL_HERE';
+        // Optional: the tab name, only used in the status badge.
+        const SHEET_TAB = 'data';
+        const SHEET_CELL = 'A1';
+
+        // ============================================================
         // STATE
         // ============================================================
         let albumsData = [];
-        // Track last auto-fetched title per playlist so we don't clobber manual edits
-        // key: `${albumIdx}:${plIdx}` -> { value: string, id: string }
         const autoTitles = new Map();
 
         const editorMain = document.getElementById('editorMain');
         const statusBadge = document.getElementById('statusBadge');
         const toast = document.getElementById('toast');
+
+        statusBadge.textContent = `${SHEET_TAB}!${SHEET_CELL}`;
+        document.getElementById('saveBtn').href = SHEET_EDIT_URL || '#';
 
         // ============================================================
         // TOAST NOTIFICATIONS
@@ -563,56 +572,32 @@
         // ============================================================
         // YOUTUBE PLAYLIST TITLE FETCHING
         // ============================================================
-        /**
-         * Extract a playlist ID from either a bare ID or a full URL.
-         * Accepts:
-         *   - PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-         *   - UU..., FL..., OL..., LL..., UU..., etc.
-         *   - https://www.youtube.com/playlist?list=PL...
-         *   - https://youtu.be/...?list=PL...
-         *   - https://www.youtube.com/watch?v=...&list=PL...
-         *   - anything containing list=<id>
-         */
         function extractPlaylistId(raw) {
             const v = String(raw || '').trim();
             if (!v) return '';
-            // Bare ID (playlist IDs are typically 13+ chars, start with PL/UU/FL/OL/LL/EL/UL)
             if (/^(PL|UU|FL|OL|LL|EL|UL)[A-Za-z0-9_-]{6,}$/.test(v)) return v;
-            // URL with list= param
             try {
                 const url = new URL(v.startsWith('http') ? v : 'https://' + v);
                 const list = url.searchParams.get('list');
                 if (list) return list.trim();
             } catch (_) { /* not a URL */ }
-            // Loose regex fallback
             const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
             if (m) return m[1];
-            // Last resort: if it looks like an ID at all, return it
             if (/^[A-Za-z0-9_-]{10,}$/.test(v)) return v;
             return '';
         }
 
-        /** Remove a leading "[Archive]" (case-insensitive) plus any trailing separator/space. */
         function stripArchivePrefix(title) {
             if (!title) return title;
             let t = String(title).trim();
-            // Leading [Archive] optionally followed by separators like " - ", " – ", " : ", " | ", or spaces
             t = t.replace(/^\s*\[\s*archive\s*\]\s*[-–—:|·]*\s*/i, '');
             return t.trim();
         }
 
-        /**
-         * Fetch the title of a YouTube playlist.
-         * Strategy:
-         *   1) YouTube oEmbed endpoint (works client-side, no key, returns {title})
-         *   2) Fallback: r.jina.ai text proxy, parse first <title> / og:title
-         * Returns the cleaned (archive-stripped) title, or '' on failure.
-         */
         async function fetchPlaylistTitle(playlistId) {
             const id = extractPlaylistId(playlistId);
             if (!id) return '';
 
-            // 1) oEmbed
             try {
                 const oembedUrl = 'https://www.youtube.com/oembed?url=' +
                     encodeURIComponent('https://www.youtube.com/playlist?list=' + id) +
@@ -624,22 +609,18 @@
                 }
             } catch (_) { /* fall through */ }
 
-            // 2) r.jina.ai fallback
             try {
                 const proxyUrl = 'https://r.jina.ai/' +
                     encodeURIComponent('https://www.youtube.com/playlist?list=' + id);
                 const res = await fetch(proxyUrl);
                 if (res.ok) {
                     const text = await res.text();
-                    // Try og:title first
                     let m = text.match(/og:title["']?\s+content=["']([^"']+)["']/i) ||
                             text.match(/content=["']([^"']+)["']\s+property=["']og:title/i);
                     if (m && m[1]) return stripArchivePrefix(decodeHtmlEntities(m[1]));
-                    // Then <title>
                     m = text.match(/<title[^>]*>([^<]+)<\/title>/i);
                     if (m && m[1]) {
                         let t = decodeHtmlEntities(m[1]).trim();
-                        // YouTube titles often end with " - YouTube"
                         t = t.replace(/\s*-\s*YouTube\s*$/i, '');
                         return stripArchivePrefix(t);
                     }
@@ -655,7 +636,6 @@
             return txt.value;
         }
 
-        // Debounce helper
         function debounce(fn, wait) {
             let t;
             return function(...args) {
@@ -665,48 +645,27 @@
         }
 
         // ============================================================
-        // SAVE / LOAD LOGIC
+        // LOAD / DOWNLOAD / COPY  (Option A: sheet is read-only source)
         // ============================================================
-        async function saveToFile() {
-            try {
-                const jsonString = JSON.stringify(albumsData, null, 2);
-                const response = await fetch('playlists.json', {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: jsonString
-                });
-                if (!response.ok) throw new Error('Server returned ' + response.status);
-                showToast('✅ Saved to playlists.json');
-                updateJsonPreview();
-            } catch (err) {
-                try {
-                    const jsonString = JSON.stringify(albumsData, null, 2);
-                    const response = await fetch('playlists.json', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: jsonString
-                    });
-                    if (!response.ok) throw new Error('Server returned ' + response.status);
-                    showToast('✅ Saved to playlists.json');
-                    updateJsonPreview();
-                } catch (err2) {
-                    showToast('⚠️ Could not save automatically — use Download / Copy', true);
-                }
-            }
-        }
-
         async function loadFromFile() {
+            if (!SHEET_URL || SHEET_URL.indexOf('PASTE_') === 0) {
+                showToast('⚠️ Set SHEET_URL in the script first', true);
+                albumsData = [];
+                renderEditor();
+                return;
+            }
             try {
-                const response = await fetch('playlists.json?t=' + Date.now());
-                if (!response.ok) throw new Error('File not found');
-                const data = await response.json();
+                const response = await fetch(SHEET_URL + '?t=' + Date.now());
+                if (!response.ok) throw new Error('Endpoint returned ' + response.status);
+                const text = await response.text();
+                const data = JSON.parse(text);
                 if (!Array.isArray(data)) throw new Error('Invalid format');
                 albumsData = data;
                 autoTitles.clear();
                 renderEditor();
-                showToast('📂 Loaded playlists.json');
+                showToast('📂 Loaded from Google Sheet');
             } catch (err) {
-                showToast('⚠️ Could not load playlists.json — starting empty', true);
+                showToast('⚠️ Could not load from sheet — starting empty', true);
                 albumsData = [];
                 renderEditor();
             }
@@ -728,7 +687,7 @@
         function copyJson() {
             const jsonString = JSON.stringify(albumsData, null, 2);
             navigator.clipboard?.writeText(jsonString).then(() => {
-                showToast('📋 JSON copied to clipboard');
+                showToast(`📋 Copied — paste into ${SHEET_TAB}!${SHEET_CELL}`);
             }).catch(() => {
                 showToast('⚠️ Clipboard unavailable', true);
             });
@@ -762,7 +721,7 @@
         // ============================================================
         // DRAG & DROP STATE
         // ============================================================
-        let dragState = null; // { type: 'album'|'playlist', albumIndex, plIndex }
+        let dragState = null;
 
         function clearDragClasses() {
             editorMain.querySelectorAll('.dragging, .drag-over').forEach(el => {
@@ -835,10 +794,8 @@
 
             editorMain.innerHTML = html;
 
-            // Attach event listeners
             document.getElementById('addAlbumBtn').addEventListener('click', addAlbum);
 
-            // Album fields
             editorMain.querySelectorAll('input[data-field]').forEach(input => {
                 input.addEventListener('input', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -849,7 +806,6 @@
                 });
             });
 
-            // Delete album
             editorMain.querySelectorAll('[data-action="delete-album"]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -863,7 +819,6 @@
                 });
             });
 
-            // Move album up/down
             editorMain.querySelectorAll('[data-action="move-album-up"]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -879,7 +834,6 @@
                 });
             });
 
-            // Add playlist
             editorMain.querySelectorAll('[data-action="add-playlist"]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -896,7 +850,6 @@
                 });
             });
 
-            // Playlist text fields
             editorMain.querySelectorAll('input[data-pl-field]').forEach(input => {
                 input.addEventListener('input', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -922,13 +875,11 @@
                     }
 
                     if (field === 'title') {
-                        // If the user manually edits the title, clear the auto-title marker
                         autoTitles.delete(`${albumIdx}:${plIdx}`);
                     }
 
                     albumsData[albumIdx].playlists[plIdx][field] = value;
 
-                    // Trigger auto-title fetch when id/url changes
                     if (field === 'id' || field === 'url') {
                         scheduleAutoTitleFetch(albumIdx, plIdx);
                     }
@@ -936,7 +887,6 @@
                     updateJsonPreview();
                 });
 
-                // Normalize hex on blur
                 if (input.dataset.plField === 'color') {
                     input.addEventListener('blur', (e) => {
                         const albumIdx = parseInt(e.target.dataset.album);
@@ -957,7 +907,6 @@
                 }
             });
 
-            // Color picker swatch (opens native picker)
             editorMain.querySelectorAll('.color-preview input[type="color"]').forEach(picker => {
                 picker.addEventListener('input', (e) => {
                     const wrapper = e.target.closest('.hex-color-field');
@@ -984,7 +933,6 @@
                 });
             });
 
-            // Delete playlist
             editorMain.querySelectorAll('[data-action="delete-playlist"]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     const albumIdx = parseInt(e.target.dataset.album);
@@ -1000,350 +948,5 @@
                 });
             });
 
-            // Move playlist up/down
             editorMain.querySelectorAll('[data-action="move-pl-up"]').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const albumIdx = parseInt(e.target.dataset.album);
-                    const plIdx = parseInt(e.target.dataset.plIndex);
-                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
-                    movePlaylist(albumIdx, plIdx, plIdx - 1);
-                });
-            });
-            editorMain.querySelectorAll('[data-action="move-pl-down"]').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const albumIdx = parseInt(e.target.dataset.album);
-                    const plIdx = parseInt(e.target.dataset.plIndex);
-                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
-                    movePlaylist(albumIdx, plIdx, plIdx + 1);
-                });
-            });
-
-            // Manual fetch-title button
-            editorMain.querySelectorAll('[data-action="fetch-title"]').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const albumIdx = parseInt(e.target.dataset.album);
-                    const plIdx = parseInt(e.target.dataset.plIndex);
-                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
-                    const pl = albumsData[albumIdx]?.playlists?.[plIdx];
-                    if (!pl) return;
-                    const source = pl.id || pl.url || '';
-                    doAutoTitleFetch(albumIdx, plIdx, source, true);
-                });
-            });
-
-            // Drag & drop wiring
-            wireDragAndDrop();
-
-            updateJsonPreview();
-        }
-
-        function renderPlaylists(playlists, albumIdx) {
-            if (!playlists || playlists.length === 0) {
-                return `<div style="padding:8px 0;color:#555;font-size:0.75rem;font-style:italic;">No playlists — click "Add Playlist" below</div>`;
-            }
-            return playlists.map((pl, plIdx) => {
-                const color = pl.color || '#7851A9';
-                const isFirst = plIdx === 0;
-                const isLast = plIdx === playlists.length - 1;
-                return `
-                <div class="playlist-editor-item" data-pl-index="${plIdx}" data-album-index="${albumIdx}" draggable="true">
-                    <span class="drag-handle" title="Drag to reorder playlist" aria-hidden="true">⋮⋮</span>
-                    <div class="pl-field" style="flex:2;">
-                        <label>Playlist ID</label>
-                        <input type="text" value="${escapeHtml(pl.id || '')}" data-pl-field="id" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="PL...">
-                    </div>
-                    <div class="pl-field" style="flex:2;">
-                        <label>
-                            <span>Title</span>
-                            <button class="fetch-title-btn" data-action="fetch-title" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Fetch title from YouTube" aria-label="Fetch title">🔍</button>
-                            <span class="fetch-status" data-fetch-status="${albumIdx}:${plIdx}"></span>
-                        </label>
-                        <input type="text" value="${escapeHtml(pl.title || '')}" data-pl-field="title" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="Playlist title">
-                    </div>
-                    <div class="pl-field" style="flex:2;">
-                        <label>URL</label>
-                        <input type="text" value="${escapeHtml(pl.url || '')}" data-pl-field="url" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="https://youtube.com/playlist?list=...">
-                    </div>
-                    <div class="pl-field color-field-wrapper">
-                        <label>Color (hex)</label>
-                        <div class="hex-color-field">
-                            <input type="text" value="${escapeHtml(color)}" data-pl-field="color" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="#7851A9" maxlength="7" spellcheck="false" autocomplete="off">
-                            <div class="color-preview" style="background:${escapeHtml(color)};" title="Pick color">
-                                <input type="color" value="${escapeHtml(color.length === 7 ? color : '#7851A9')}" tabindex="-1">
-                            </div>
-                            <span class="hex-hint">invalid</span>
-                        </div>
-                    </div>
-                    <div class="move-controls" title="Move playlist up/down">
-                        <button class="move-btn" data-action="move-pl-up" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isFirst ? 'disabled' : ''} title="Move playlist up" aria-label="Move playlist up">▲</button>
-                        <button class="move-btn" data-action="move-pl-down" data-album="${albumIdx}" data-pl-index="${plIdx}" ${isLast ? 'disabled' : ''} title="Move playlist down" aria-label="Move playlist down">▼</button>
-                    </div>
-                    <button class="icon-btn danger" data-action="delete-playlist" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Delete playlist" style="align-self:flex-end; margin-bottom:2px;">✕</button>
-                </div>
-            `;
-            }).join('');
-        }
-
-        // ============================================================
-        // AUTO TITLE FETCH (debounced, deduped)
-        // ============================================================
-        const pendingFetches = new Map(); // key -> timeout id
-
-        function scheduleAutoTitleFetch(albumIdx, plIdx) {
-            const key = `${albumIdx}:${plIdx}`;
-            if (pendingFetches.has(key)) clearTimeout(pendingFetches.get(key));
-            const t = setTimeout(() => {
-                pendingFetches.delete(key);
-                const pl = albumsData[albumIdx]?.playlists?.[plIdx];
-                if (!pl) return;
-                const source = pl.id || pl.url || '';
-                if (!source) return;
-                doAutoTitleFetch(albumIdx, plIdx, source, false);
-            }, 700);
-            pendingFetches.set(key, t);
-        }
-
-        let fetchRunId = 0;
-
-        async function doAutoTitleFetch(albumIdx, plIdx, source, force) {
-            const pl = albumsData[albumIdx]?.playlists?.[plIdx];
-            if (!pl) return;
-            const playlistId = extractPlaylistId(source);
-            if (!playlistId) {
-                setFetchStatus(albumIdx, plIdx, 'No valid playlist ID', true);
-                return;
-            }
-
-            const key = `${albumIdx}:${plIdx}`;
-
-            // If not forcing, and a fetch is already in-flight for this exact id, bail
-            const runId = ++fetchRunId;
-
-            setFetchStatus(albumIdx, plIdx, 'Fetching…', false);
-            setFetchingClass(albumIdx, plIdx, true);
-
-            const title = await fetchPlaylistTitle(playlistId);
-
-            // Stale check: if data changed underneath us, ignore
-            if (runId !== fetchRunId) { /* still allow completion per-field */ }
-
-            // If the playlist was deleted/reordered while fetching, skip
-            const current = albumsData[albumIdx]?.playlists?.[plIdx];
-            if (!current) return;
-
-            setFetchingClass(albumIdx, plIdx, false);
-
-            if (!title) {
-                setFetchStatus(albumIdx, plIdx, 'Could not fetch', true);
-                return;
-            }
-
-            // Don't clobber a manually-entered title unless forced
-            const existing = (current.title || '').trim();
-            const auto = autoTitles.get(key);
-            const isAutoOrEmpty = !existing || (auto && auto.value === existing);
-
-            if (force || isAutoOrEmpty) {
-                current.title = title;
-                autoTitles.set(key, { value: title, id: playlistId });
-                // Update the visible input
-                const input = editorMain.querySelector(
-                    `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
-                );
-                if (input) input.value = title;
-                setFetchStatus(albumIdx, plIdx, 'Fetched ✓', false);
-                updateJsonPreview();
-            } else {
-                setFetchStatus(albumIdx, plIdx, 'Title kept (manual)', false);
-            }
-        }
-
-        function setFetchStatus(albumIdx, plIdx, text, isError) {
-            const el = editorMain.querySelector(`[data-fetch-status="${albumIdx}:${plIdx}"]`);
-            if (!el) return;
-            el.textContent = text;
-            el.classList.add('active');
-            el.classList.toggle('error', !!isError);
-            if (text && !/^Fetching/.test(text)) {
-                clearTimeout(el._hideT);
-                el._hideT = setTimeout(() => {
-                    el.classList.remove('active');
-                    el.classList.remove('error');
-                }, 2500);
-            }
-        }
-
-        function setFetchingClass(albumIdx, plIdx, on) {
-            const input = editorMain.querySelector(
-                `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
-            );
-            if (!input) return;
-            const field = input.closest('.pl-field');
-            field?.classList.toggle('fetching', on);
-        }
-
-        // ============================================================
-        // DRAG & DROP WIRING
-        // ============================================================
-        function wireDragAndDrop() {
-            // ALBUMS
-            editorMain.querySelectorAll('.album-editor-card').forEach(card => {
-                const albumIdx = parseInt(card.dataset.albumIndex);
-
-                card.addEventListener('dragstart', (e) => {
-                    if (e.target.closest('input, button, .hex-color-field')) {
-                        e.preventDefault();
-                        return;
-                    }
-                    dragState = { type: 'album', albumIndex: albumIdx };
-                    card.classList.add('dragging');
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', 'album:' + albumIdx);
-                });
-
-                card.addEventListener('dragend', () => {
-                    clearDragClasses();
-                    dragState = null;
-                });
-
-                card.addEventListener('dragover', (e) => {
-                    if (!dragState) return;
-                    if (dragState.type !== 'album') return;
-                    if (dragState.albumIndex === albumIdx) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    card.classList.add('drag-over');
-                });
-
-                card.addEventListener('dragleave', (e) => {
-                    if (!card.contains(e.relatedTarget)) {
-                        card.classList.remove('drag-over');
-                    }
-                });
-
-                card.addEventListener('drop', (e) => {
-                    if (!dragState || dragState.type !== 'album') return;
-                    e.preventDefault();
-                    clearDragClasses();
-                    const from = dragState.albumIndex;
-                    const to = albumIdx;
-                    dragState = null;
-                    if (from === to) return;
-                    moveAlbum(from, to);
-                });
-            });
-
-            // PLAYLISTS
-            editorMain.querySelectorAll('.playlist-editor-item').forEach(item => {
-                const albumIdx = parseInt(item.dataset.albumIndex);
-                const plIdx = parseInt(item.dataset.plIndex);
-
-                item.addEventListener('dragstart', (e) => {
-                    if (e.target.closest('input, button, .hex-color-field')) {
-                        e.preventDefault();
-                        return;
-                    }
-                    e.stopPropagation();
-                    dragState = { type: 'playlist', albumIndex: albumIdx, plIndex: plIdx };
-                    item.classList.add('dragging');
-                    e.dataTransfer.effectAllowed = 'move';
-                    e.dataTransfer.setData('text/plain', 'playlist:' + albumIdx + ':' + plIdx);
-                });
-
-                item.addEventListener('dragend', () => {
-                    clearDragClasses();
-                    dragState = null;
-                });
-
-                item.addEventListener('dragover', (e) => {
-                    if (!dragState) return;
-                    if (dragState.type !== 'playlist') return;
-                    if (dragState.albumIndex !== albumIdx) return;
-                    if (dragState.plIndex === plIdx) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.dataTransfer.dropEffect = 'move';
-                    item.classList.add('drag-over');
-                });
-
-                item.addEventListener('dragleave', (e) => {
-                    if (!item.contains(e.relatedTarget)) {
-                        item.classList.remove('drag-over');
-                    }
-                });
-
-                item.addEventListener('drop', (e) => {
-                    if (!dragState || dragState.type !== 'playlist') return;
-                    if (dragState.albumIndex !== albumIdx) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    clearDragClasses();
-                    const from = dragState.plIndex;
-                    const to = plIdx;
-                    dragState = null;
-                    if (from === to) return;
-                    movePlaylist(albumIdx, from, to);
-                });
-            });
-        }
-
-        function addAlbum() {
-            albumsData.push({
-                id: '',
-                name: 'New Album',
-                icon: '🎵',
-                playlists: []
-            });
-            renderEditor();
-            updateJsonPreview();
-            editorMain.scrollTo({ top: editorMain.scrollHeight, behavior: 'smooth' });
-        }
-
-        // ============================================================
-        // JSON PREVIEW
-        // ============================================================
-        function updateJsonPreview() {
-            const preview = document.getElementById('jsonPreview');
-            if (!preview) return;
-            const jsonString = JSON.stringify(albumsData, null, 2);
-            preview.innerHTML = `
-                <h3>📄 JSON Preview</h3>
-                <pre>${escapeHtml(jsonString)}</pre>
-            `;
-        }
-
-        // ============================================================
-        // HELPERS
-        // ============================================================
-        function escapeHtml(str) {
-            if (str === undefined || str === null) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function randomColor() {
-            const colors = ['#7851A9', '#964880', '#988f7d', '#1d9371', '#d47d61', '#ccc2b2', '#2c2758', '#35466c', '#572e47', '#534363', '#332c6a', '#265597', '#e38790', '#464646', '#6c9f90', '#77bee5', '#806258'];
-            return colors[Math.floor(Math.random() * colors.length)];
-        }
-
-        // ============================================================
-        // BUTTON HANDLERS
-        // ============================================================
-        document.getElementById('loadBtn').addEventListener('click', loadFromFile);
-        document.getElementById('saveBtn').addEventListener('click', saveToFile);
-        document.getElementById('downloadBtn').addEventListener('click', downloadJson);
-        document.getElementById('copyJsonBtn').addEventListener('click', copyJson);
-
-        // ============================================================
-        // INIT
-        // ============================================================
-        (async function init() {
-            await loadFromFile();
-        })();
-    </script>
-</body>
-</html>
+                btn.addEventListener
