@@ -93,6 +93,31 @@
     ]
   },
   {
+    "id": "",
+    "name": "Choral Festival",
+    "icon": "🎵",
+    "playlists": [
+      {
+        "id": "PLSunFEyY5n_I",
+        "title": "",
+        "url": "https://www.youtube.com/playlist?list=PLSunFEyY5n_I",
+        "color": "#6c9f90"
+      },
+      {
+        "id": "PLGgmMlNpdMPw",
+        "title": "",
+        "url": "https://www.youtube.com/playlist?list=PLGgmMlNpdMPw",
+        "color": "#77bee5"
+      },
+      {
+        "id": "PLGeSNhYJyDWw",
+        "title": "",
+        "url": "https://www.youtube.com/playlist?list=PLGeSNhYJyDWw",
+        "color": "#b8ce88"
+      }
+    ]
+  },
+  {
     "id": "music-in-mission",
     "name": "Music In Mission",
     "icon": "🌍",
@@ -121,31 +146,6 @@
         "title": "",
         "url": "https://www.youtube.com/playlist?list=PLUsZB968MiYI",
         "color": "#806258"
-      }
-    ]
-  },
-  {
-    "id": "",
-    "name": "Choral Festival",
-    "icon": "🎵",
-    "playlists": [
-      {
-        "id": "PLSunFEyY5n_I",
-        "title": "",
-        "url": "https://www.youtube.com/playlist?list=PLSunFEyY5n_I",
-        "color": "#6c9f90"
-      },
-      {
-        "id": "PLGgmMlNpdMPw",
-        "title": "",
-        "url": "https://www.youtube.com/playlist?list=PLGgmMlNpdMPw",
-        "color": "#77bee5"
-      },
-      {
-        "id": "PLGeSNhYJyDWw",
-        "title": "",
-        "url": "https://www.youtube.com/playlist?list=PLGeSNhYJyDWw",
-        "color": "#b8ce88"
       }
     ]
   }
