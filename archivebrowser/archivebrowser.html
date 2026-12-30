@@ -148,6 +148,34 @@
             white-space: nowrap;
         }
 
+        /* sort dropdown */
+        .sort-select {
+            background: #1f1f1f;
+            border: 1px solid #333;
+            color: #ccc;
+            font-size: 0.65rem;
+            font-family: 'Inter', sans-serif;
+            padding: 4px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            outline: none;
+            transition: 0.15s;
+            -webkit-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'><path fill='%23888' d='M0 2l4 4 4-4z'/></svg>");
+            background-repeat: no-repeat;
+            background-position: right 6px center;
+            padding-right: 20px;
+        }
+        .sort-select:hover:not(:disabled) {
+            border-color: #7851A9;
+            color: #fff;
+        }
+        .sort-select:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
         .active-filter {
             display: none;
             align-items: center;
@@ -845,6 +873,7 @@
             .song-header { padding: 10px 12px 8px 12px; gap: 8px; flex-wrap: wrap; }
             .song-header h3 { font-size: 0.7rem; }
             .song-header .song-total { font-size: 0.6rem; padding: 3px 8px; }
+            .sort-select { font-size: 0.6rem; padding: 3px 6px; padding-right: 18px; }
             .view-toggle { padding: 2px; }
             .view-toggle button { padding: 5px 8px; font-size: 0.65rem; }
             .song-list.grid-view { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 12px 14px 12px; }
@@ -912,6 +941,11 @@
                         <span class="af-name" id="activeFilterName"></span>
                         <button class="af-clear" id="activeFilterClear" title="Clear playlist filter" aria-label="Clear playlist filter">✕</button>
                     </div>
+                    <select class="sort-select" id="sortSelect" title="Sort songs" aria-label="Sort songs">
+                        <option value="name">Sort by Name</option>
+                        <option value="date">Sort by Date</option>
+                        <option value="playlist">Sort by Playlist</option>
+                    </select>
                     <div class="view-toggle">
                         <button data-view="list">List</button>
                         <button class="active" data-view="grid">Grid</button>
@@ -952,6 +986,7 @@
         const CACHE_TTL = 1000 * 60 * 60 * 6;
         const CACHE_PREFIX = 'archive_browser_v2_';
         const VIEW_STORAGE_KEY = 'archive_browser_view';
+        const SORT_STORAGE_KEY = 'archive_browser_sort';
 
         function getCached(key) {
             try {
@@ -1009,6 +1044,38 @@
         }
 
         // ============================================================
+        // SONG CODE / DATE EXTRACTION
+        // Format: "Song Name | [code]" where code is CHARs + YYYYMMDD + optional A-Z
+        // e.g. MW20250910, CF20170225A, CF20170225B
+        // ============================================================
+        function extractSongCode(title) {
+            if (!title) return '';
+            const t = String(title);
+            // Look for a code token: 2+ uppercase letters, 8 digits, optional uppercase letter
+            // Allow it to be anywhere after a pipe or bracket at the end
+            const m = t.match(/([A-Z]{2,})(\d{8})([A-Z]?)\s*$/);
+            if (m) return m[0];
+            // Fallback: code inside a trailing | [ ... ] or | ...
+            const m2 = t.match(/\|\s*\[?([A-Z]{2,}\d{8}[A-Z]?)\]?\s*$/);
+            if (m2) return m2[1];
+            return '';
+        }
+
+        function extractSongDate(title) {
+            const code = extractSongCode(title);
+            if (!code) return '';
+            const m = code.match(/(\d{8})/);
+            return m ? m[1] : ''; // YYYYMMDD
+        }
+
+        function extractSongSuffix(title) {
+            const code = extractSongCode(title);
+            if (!code) return '';
+            const m = code.match(/([A-Z]?)$/);
+            return m ? m[1] : '';
+        }
+
+        // ============================================================
         // VIEW PREFERENCE
         // ============================================================
         function isMobileViewport() {
@@ -1035,6 +1102,21 @@
                 b.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
             songList.classList.toggle('grid-view', view === 'grid');
+        }
+
+        // ============================================================
+        // SORT PREFERENCE
+        // ============================================================
+        function loadSortPreference() {
+            try {
+                const saved = localStorage.getItem(SORT_STORAGE_KEY);
+                if (saved === 'name' || saved === 'date' || saved === 'playlist') return saved;
+            } catch {}
+            return 'name';
+        }
+
+        function saveSortPreference(sort) {
+            try { localStorage.setItem(SORT_STORAGE_KEY, sort); } catch {}
         }
 
         // ============================================================
@@ -1187,6 +1269,7 @@
         const activeFilter = document.getElementById('activeFilter');
         const activeFilterName = document.getElementById('activeFilterName');
         const activeFilterClear = document.getElementById('activeFilterClear');
+        const sortSelect = document.getElementById('sortSelect');
 
         // ============================================================
         // HELPERS
@@ -1232,6 +1315,15 @@
             } else {
                 activeFilter.classList.remove('visible');
                 activeFilterName.textContent = '';
+            }
+            // Disable "Sort by Playlist" when a playlist filter is active
+            const playlistOption = sortSelect.querySelector('option[value="playlist"]');
+            if (playlistOption) {
+                playlistOption.disabled = !!activePlaylistFilter;
+            }
+            if (activePlaylistFilter && sortSelect.value === 'playlist') {
+                sortSelect.value = 'name';
+                saveSortPreference('name');
             }
         }
 
@@ -1417,6 +1509,31 @@
             }
         }
 
+        function sortSongs(songs, sortBy) {
+            const arr = [...songs];
+            if (sortBy === 'name') {
+                arr.sort((a, b) => cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, { sensitivity: 'base' }));
+            } else if (sortBy === 'date') {
+                arr.sort((a, b) => {
+                    const da = extractSongDate(a.title) || '99999999';
+                    const db = extractSongDate(b.title) || '99999999';
+                    if (da !== db) return da.localeCompare(db);
+                    const sa = extractSongSuffix(a.title) || '';
+                    const sb = extractSongSuffix(b.title) || '';
+                    return sa.localeCompare(sb);
+                });
+            } else if (sortBy === 'playlist') {
+                arr.sort((a, b) => {
+                    const pa = cleanTitle(a.playlistTitle || '');
+                    const pb = cleanTitle(b.playlistTitle || '');
+                    const cmp = pa.localeCompare(pb, undefined, { sensitivity: 'base' });
+                    if (cmp !== 0) return cmp;
+                    return cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, { sensitivity: 'base' });
+                });
+            }
+            return arr;
+        }
+
         function renderSongs(filterText = '') {
             const query = filterText.trim().toLowerCase();
             let filtered = allSongs;
@@ -1438,6 +1555,9 @@
                     (s.author && s.author.toLowerCase().includes(query))
                 );
             }
+
+            const sortBy = sortSelect.value;
+            filtered = sortSongs(filtered, sortBy);
 
             songTotal.textContent = `${filtered.length} video${filtered.length !== 1 ? 's' : ''}`;
 
@@ -1575,6 +1695,14 @@
         });
 
         // ============================================================
+        // SORT SELECT
+        // ============================================================
+        sortSelect.addEventListener('change', () => {
+            saveSortPreference(sortSelect.value);
+            updateAll();
+        });
+
+        // ============================================================
         // VIEW TOGGLE — persisted
         // ============================================================
         const viewButtons = document.querySelectorAll('.view-toggle button');
@@ -1629,6 +1757,10 @@
         // ============================================================
         renderSkeletons(6);
         applyView(loadViewPreference());
+        sortSelect.value = loadSortPreference();
+        if (sortSelect.value === 'playlist') {
+            // will be disabled after first updateActiveFilterUI if a filter is active
+        }
         loadAllData();
         updateClearButton();
         updateActiveFilterUI();
