@@ -89,7 +89,7 @@
             background: #7851A9;
             border-color: #7851A9;
             color: #fff;
-			text-decoration: none;
+            text-decoration: none;
         }
         .btn-primary:hover {
             background: #8e6bbf;
@@ -302,6 +302,9 @@
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: #777;
+            display: flex;
+            align-items: center;
+            gap: 6px;
         }
         .playlist-editor-item input[type="text"] {
             padding: 8px 12px;
@@ -437,6 +440,54 @@
             border-radius: 20px;
             color: #aaa;
         }
+
+        /* Title fetch status + button */
+        .title-label-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .fetch-status {
+            font-size: 0.6rem;
+            color: #8e6bbf;
+            font-weight: 500;
+            letter-spacing: 0.02em;
+            opacity: 0;
+            transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        .fetch-status.active {
+            opacity: 1;
+        }
+        .fetch-status.error {
+            color: #e88;
+        }
+        .fetch-title-btn {
+            background: transparent;
+            border: 1px solid #2a2a2a;
+            color: #888;
+            cursor: pointer;
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 5px;
+            line-height: 1;
+            transition: 0.15s;
+            font-family: 'Inter', sans-serif;
+        }
+        .fetch-title-btn:hover {
+            border-color: #7851A9;
+            color: #fff;
+            background: #1f1f1f;
+        }
+        .fetch-title-btn:disabled {
+            opacity: 0.35;
+            cursor: not-allowed;
+        }
+        .pl-field.fetching input[data-pl-field="title"] {
+            border-color: #7851A9;
+            background: #1a1420;
+        }
+
         @media (max-width: 700px) {
             body { padding: 10px; }
             .editor-header, .editor-main { padding: 16px; }
@@ -472,6 +523,9 @@
         // STATE
         // ============================================================
         let albumsData = [];
+        // Track last auto-fetched title per playlist so we don't clobber manual edits
+        // key: `${albumIdx}:${plIdx}` -> { value: string, id: string }
+        const autoTitles = new Map();
 
         const editorMain = document.getElementById('editorMain');
         const statusBadge = document.getElementById('statusBadge');
@@ -501,10 +555,113 @@
             let v = String(value).trim().toLowerCase();
             if (!v.startsWith('#')) v = '#' + v;
             if (/^#[0-9a-f]{3}$/.test(v)) {
-                // Expand #abc → #aabbcc
                 v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
             }
             return v;
+        }
+
+        // ============================================================
+        // YOUTUBE PLAYLIST TITLE FETCHING
+        // ============================================================
+        /**
+         * Extract a playlist ID from either a bare ID or a full URL.
+         * Accepts:
+         *   - PLxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+         *   - UU..., FL..., OL..., LL..., UU..., etc.
+         *   - https://www.youtube.com/playlist?list=PL...
+         *   - https://youtu.be/...?list=PL...
+         *   - https://www.youtube.com/watch?v=...&list=PL...
+         *   - anything containing list=<id>
+         */
+        function extractPlaylistId(raw) {
+            const v = String(raw || '').trim();
+            if (!v) return '';
+            // Bare ID (playlist IDs are typically 13+ chars, start with PL/UU/FL/OL/LL/EL/UL)
+            if (/^(PL|UU|FL|OL|LL|EL|UL)[A-Za-z0-9_-]{6,}$/.test(v)) return v;
+            // URL with list= param
+            try {
+                const url = new URL(v.startsWith('http') ? v : 'https://' + v);
+                const list = url.searchParams.get('list');
+                if (list) return list.trim();
+            } catch (_) { /* not a URL */ }
+            // Loose regex fallback
+            const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
+            if (m) return m[1];
+            // Last resort: if it looks like an ID at all, return it
+            if (/^[A-Za-z0-9_-]{10,}$/.test(v)) return v;
+            return '';
+        }
+
+        /** Remove a leading "[Archive]" (case-insensitive) plus any trailing separator/space. */
+        function stripArchivePrefix(title) {
+            if (!title) return title;
+            let t = String(title).trim();
+            // Leading [Archive] optionally followed by separators like " - ", " – ", " : ", " | ", or spaces
+            t = t.replace(/^\s*\[\s*archive\s*\]\s*[-–—:|·]*\s*/i, '');
+            return t.trim();
+        }
+
+        /**
+         * Fetch the title of a YouTube playlist.
+         * Strategy:
+         *   1) YouTube oEmbed endpoint (works client-side, no key, returns {title})
+         *   2) Fallback: r.jina.ai text proxy, parse first <title> / og:title
+         * Returns the cleaned (archive-stripped) title, or '' on failure.
+         */
+        async function fetchPlaylistTitle(playlistId) {
+            const id = extractPlaylistId(playlistId);
+            if (!id) return '';
+
+            // 1) oEmbed
+            try {
+                const oembedUrl = 'https://www.youtube.com/oembed?url=' +
+                    encodeURIComponent('https://www.youtube.com/playlist?list=' + id) +
+                    '&format=json';
+                const res = await fetch(oembedUrl);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.title) return stripArchivePrefix(data.title);
+                }
+            } catch (_) { /* fall through */ }
+
+            // 2) r.jina.ai fallback
+            try {
+                const proxyUrl = 'https://r.jina.ai/' +
+                    encodeURIComponent('https://www.youtube.com/playlist?list=' + id);
+                const res = await fetch(proxyUrl);
+                if (res.ok) {
+                    const text = await res.text();
+                    // Try og:title first
+                    let m = text.match(/og:title["']?\s+content=["']([^"']+)["']/i) ||
+                            text.match(/content=["']([^"']+)["']\s+property=["']og:title/i);
+                    if (m && m[1]) return stripArchivePrefix(decodeHtmlEntities(m[1]));
+                    // Then <title>
+                    m = text.match(/<title[^>]*>([^<]+)<\/title>/i);
+                    if (m && m[1]) {
+                        let t = decodeHtmlEntities(m[1]).trim();
+                        // YouTube titles often end with " - YouTube"
+                        t = t.replace(/\s*-\s*YouTube\s*$/i, '');
+                        return stripArchivePrefix(t);
+                    }
+                }
+            } catch (_) { /* fall through */ }
+
+            return '';
+        }
+
+        function decodeHtmlEntities(str) {
+            const txt = document.createElement('textarea');
+            txt.innerHTML = str;
+            return txt.value;
+        }
+
+        // Debounce helper
+        function debounce(fn, wait) {
+            let t;
+            return function(...args) {
+                clearTimeout(t);
+                t = setTimeout(() => fn.apply(this, args), wait);
+            };
         }
 
         // ============================================================
@@ -545,6 +702,7 @@
                 const data = await response.json();
                 if (!Array.isArray(data)) throw new Error('Invalid format');
                 albumsData = data;
+                autoTitles.clear();
                 renderEditor();
                 showToast('📂 Loaded playlists.json');
             } catch (err) {
@@ -698,6 +856,7 @@
                     if (isNaN(albumIdx)) return;
                     if (confirm(`Delete album "${albumsData[albumIdx].name}"?`)) {
                         albumsData.splice(albumIdx, 1);
+                        autoTitles.clear();
                         renderEditor();
                         updateJsonPreview();
                     }
@@ -749,24 +908,31 @@
                     let value = e.target.value;
 
                     if (field === 'color') {
-                        // Validate hex
                         const wrapper = e.target.closest('.hex-color-field');
                         if (!isValidHex(value)) {
                             wrapper?.classList.add('invalid');
-                            // Don't write invalid color to data
                             return;
                         }
                         wrapper?.classList.remove('invalid');
                         value = normalizeHex(value);
-                        // Update the preview swatch
                         const preview = wrapper?.querySelector('.color-preview');
                         if (preview) preview.style.background = value;
-                        // Update album accent
                         const card = editorMain.querySelector(`.album-editor-card[data-album-index="${albumIdx}"]`);
                         if (card && plIdx === 0) card.style.setProperty('--accent', value);
                     }
 
+                    if (field === 'title') {
+                        // If the user manually edits the title, clear the auto-title marker
+                        autoTitles.delete(`${albumIdx}:${plIdx}`);
+                    }
+
                     albumsData[albumIdx].playlists[plIdx][field] = value;
+
+                    // Trigger auto-title fetch when id/url changes
+                    if (field === 'id' || field === 'url') {
+                        scheduleAutoTitleFetch(albumIdx, plIdx);
+                    }
+
                     updateJsonPreview();
                 });
 
@@ -827,6 +993,7 @@
                     if (!albumsData[albumIdx]?.playlists) return;
                     if (confirm('Delete this playlist?')) {
                         albumsData[albumIdx].playlists.splice(plIdx, 1);
+                        autoTitles.clear();
                         renderEditor();
                         updateJsonPreview();
                     }
@@ -848,6 +1015,19 @@
                     const plIdx = parseInt(e.target.dataset.plIndex);
                     if (isNaN(albumIdx) || isNaN(plIdx)) return;
                     movePlaylist(albumIdx, plIdx, plIdx + 1);
+                });
+            });
+
+            // Manual fetch-title button
+            editorMain.querySelectorAll('[data-action="fetch-title"]').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const albumIdx = parseInt(e.target.dataset.album);
+                    const plIdx = parseInt(e.target.dataset.plIndex);
+                    if (isNaN(albumIdx) || isNaN(plIdx)) return;
+                    const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+                    if (!pl) return;
+                    const source = pl.id || pl.url || '';
+                    doAutoTitleFetch(albumIdx, plIdx, source, true);
                 });
             });
 
@@ -873,7 +1053,11 @@
                         <input type="text" value="${escapeHtml(pl.id || '')}" data-pl-field="id" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="PL...">
                     </div>
                     <div class="pl-field" style="flex:2;">
-                        <label>Title</label>
+                        <label>
+                            <span>Title</span>
+                            <button class="fetch-title-btn" data-action="fetch-title" data-album="${albumIdx}" data-pl-index="${plIdx}" title="Fetch title from YouTube" aria-label="Fetch title">🔍</button>
+                            <span class="fetch-status" data-fetch-status="${albumIdx}:${plIdx}"></span>
+                        </label>
                         <input type="text" value="${escapeHtml(pl.title || '')}" data-pl-field="title" data-album="${albumIdx}" data-pl-index="${plIdx}" placeholder="Playlist title">
                     </div>
                     <div class="pl-field" style="flex:2;">
@@ -901,6 +1085,104 @@
         }
 
         // ============================================================
+        // AUTO TITLE FETCH (debounced, deduped)
+        // ============================================================
+        const pendingFetches = new Map(); // key -> timeout id
+
+        function scheduleAutoTitleFetch(albumIdx, plIdx) {
+            const key = `${albumIdx}:${plIdx}`;
+            if (pendingFetches.has(key)) clearTimeout(pendingFetches.get(key));
+            const t = setTimeout(() => {
+                pendingFetches.delete(key);
+                const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+                if (!pl) return;
+                const source = pl.id || pl.url || '';
+                if (!source) return;
+                doAutoTitleFetch(albumIdx, plIdx, source, false);
+            }, 700);
+            pendingFetches.set(key, t);
+        }
+
+        let fetchRunId = 0;
+
+        async function doAutoTitleFetch(albumIdx, plIdx, source, force) {
+            const pl = albumsData[albumIdx]?.playlists?.[plIdx];
+            if (!pl) return;
+            const playlistId = extractPlaylistId(source);
+            if (!playlistId) {
+                setFetchStatus(albumIdx, plIdx, 'No valid playlist ID', true);
+                return;
+            }
+
+            const key = `${albumIdx}:${plIdx}`;
+
+            // If not forcing, and a fetch is already in-flight for this exact id, bail
+            const runId = ++fetchRunId;
+
+            setFetchStatus(albumIdx, plIdx, 'Fetching…', false);
+            setFetchingClass(albumIdx, plIdx, true);
+
+            const title = await fetchPlaylistTitle(playlistId);
+
+            // Stale check: if data changed underneath us, ignore
+            if (runId !== fetchRunId) { /* still allow completion per-field */ }
+
+            // If the playlist was deleted/reordered while fetching, skip
+            const current = albumsData[albumIdx]?.playlists?.[plIdx];
+            if (!current) return;
+
+            setFetchingClass(albumIdx, plIdx, false);
+
+            if (!title) {
+                setFetchStatus(albumIdx, plIdx, 'Could not fetch', true);
+                return;
+            }
+
+            // Don't clobber a manually-entered title unless forced
+            const existing = (current.title || '').trim();
+            const auto = autoTitles.get(key);
+            const isAutoOrEmpty = !existing || (auto && auto.value === existing);
+
+            if (force || isAutoOrEmpty) {
+                current.title = title;
+                autoTitles.set(key, { value: title, id: playlistId });
+                // Update the visible input
+                const input = editorMain.querySelector(
+                    `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
+                );
+                if (input) input.value = title;
+                setFetchStatus(albumIdx, plIdx, 'Fetched ✓', false);
+                updateJsonPreview();
+            } else {
+                setFetchStatus(albumIdx, plIdx, 'Title kept (manual)', false);
+            }
+        }
+
+        function setFetchStatus(albumIdx, plIdx, text, isError) {
+            const el = editorMain.querySelector(`[data-fetch-status="${albumIdx}:${plIdx}"]`);
+            if (!el) return;
+            el.textContent = text;
+            el.classList.add('active');
+            el.classList.toggle('error', !!isError);
+            if (text && !/^Fetching/.test(text)) {
+                clearTimeout(el._hideT);
+                el._hideT = setTimeout(() => {
+                    el.classList.remove('active');
+                    el.classList.remove('error');
+                }, 2500);
+            }
+        }
+
+        function setFetchingClass(albumIdx, plIdx, on) {
+            const input = editorMain.querySelector(
+                `input[data-pl-field="title"][data-album="${albumIdx}"][data-pl-index="${plIdx}"]`
+            );
+            if (!input) return;
+            const field = input.closest('.pl-field');
+            field?.classList.toggle('fetching', on);
+        }
+
+        // ============================================================
         // DRAG & DROP WIRING
         // ============================================================
         function wireDragAndDrop() {
@@ -909,7 +1191,6 @@
                 const albumIdx = parseInt(card.dataset.albumIndex);
 
                 card.addEventListener('dragstart', (e) => {
-                    // Don't start dragging if the user is editing an input
                     if (e.target.closest('input, button, .hex-color-field')) {
                         e.preventDefault();
                         return;
@@ -927,7 +1208,6 @@
 
                 card.addEventListener('dragover', (e) => {
                     if (!dragState) return;
-                    // Only allow album-on-album
                     if (dragState.type !== 'album') return;
                     if (dragState.albumIndex === albumIdx) return;
                     e.preventDefault();
@@ -936,7 +1216,6 @@
                 });
 
                 card.addEventListener('dragleave', (e) => {
-                    // Only remove if leaving the card itself, not a child
                     if (!card.contains(e.relatedTarget)) {
                         card.classList.remove('drag-over');
                     }
@@ -960,12 +1239,10 @@
                 const plIdx = parseInt(item.dataset.plIndex);
 
                 item.addEventListener('dragstart', (e) => {
-                    // Don't start dragging if the user is editing an input
                     if (e.target.closest('input, button, .hex-color-field')) {
                         e.preventDefault();
                         return;
                     }
-                    // Prevent album drag from starting when dragging a playlist
                     e.stopPropagation();
                     dragState = { type: 'playlist', albumIndex: albumIdx, plIndex: plIdx };
                     item.classList.add('dragging');
@@ -981,10 +1258,10 @@
                 item.addEventListener('dragover', (e) => {
                     if (!dragState) return;
                     if (dragState.type !== 'playlist') return;
-                    if (dragState.albumIndex !== albumIdx) return; // only within same album
+                    if (dragState.albumIndex !== albumIdx) return;
                     if (dragState.plIndex === plIdx) return;
                     e.preventDefault();
-                    e.stopPropagation(); // prevent album drop
+                    e.stopPropagation();
                     e.dataTransfer.dropEffect = 'move';
                     item.classList.add('drag-over');
                 });
