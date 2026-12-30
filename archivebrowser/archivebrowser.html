@@ -1403,11 +1403,15 @@
             updateAll();
 
             const allTasks = [];
-            const fallbackEntries = [];
 
             for (const album of albumsData) {
                 for (const pl of (album.playlists || [])) {
                     const task = fetchPlaylistVideos(pl.id).then(videos => {
+                        // Only real video tracks are added to allSongs.
+                        // If a playlist fails to load (or has no videos),
+                        // we deliberately do NOT create a fake "playlist track".
+                        // The playlist still appears in the album browser with a
+                        // 0 count and remains clickable to open on YouTube.
                         if (videos && videos.length > 0) {
                             const songs = videos.map(v => ({
                                 ...v,
@@ -1415,22 +1419,10 @@
                                 albumIcon: album.icon,
                                 playlistTitle: pl.title,
                                 playlistUrl: pl.url,
+                                playlistId: pl.id,
                                 playlistColor: pl.color || '#7851A9'
                             }));
                             allSongs.push(...songs);
-                        } else {
-                            fallbackEntries.push({
-                                videoId: null,
-                                title: pl.title || 'Playlist',
-                                author: album.name,
-                                thumbnail: null,
-                                albumName: album.name,
-                                albumIcon: album.icon,
-                                playlistTitle: pl.title,
-                                playlistUrl: pl.url,
-                                playlistColor: pl.color || '#7851A9',
-                                isPlaylistFallback: true
-                            });
                         }
                         updateAll();
                     });
@@ -1439,10 +1431,6 @@
             }
 
             await Promise.all(allTasks);
-
-            if (fallbackEntries.length > 0) {
-                allSongs.push(...fallbackEntries);
-            }
             updateAll();
         }
 
