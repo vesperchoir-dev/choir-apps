@@ -353,7 +353,7 @@
 
         .song-actions {
             display: flex;
-            gap: 4px;
+            gap: 6px;
             opacity: 0.5;
             transition: 0.2s;
             flex-shrink: 0;
@@ -379,7 +379,7 @@
             color: #fff;
         }
 
-        /* ---------- SONG THREE-DOT MENU BUTTON ---------- */
+        /* ---------- SONG THREE-DOT MENU ---------- */
         .song-menu-btn {
             background: rgba(13, 13, 13, 0.7);
             border: 1px solid #333;
@@ -705,11 +705,11 @@
             grid-column: 1 / -1;
         }
 
-        /* bottom-right three-dot menu button */
+        /* top-left three-dot menu button */
         .card-menu-btn {
             position: absolute;
-            bottom: 10px;
-            right: 10px;
+            top: 8px;
+            left: 8px;
             width: 26px;
             height: 26px;
             display: inline-flex;
@@ -734,12 +734,12 @@
             color: #fff;
         }
 
-        /* dropdown — opens upward from the bottom-right button */
+        /* dropdown */
         .card-menu {
             display: none;
             position: absolute;
-            bottom: 42px;
-            right: 10px;
+            top: 36px;
+            left: 8px;
             min-width: 170px;
             background: #141414;
             border: 1px solid #333;
@@ -783,6 +783,7 @@
             line-height: 1.3;
             position: relative;
             padding-right: 18px;
+            padding-left: 22px; /* room for menu button */
             min-width: 0;
             word-break: break-word;
         }
@@ -808,7 +809,6 @@
             justify-content: space-between;
             align-items: center;
             margin-top: auto;
-            padding-right: 34px; /* room for the bottom-right menu button */
         }
 
         .album-card .playlist-count {
@@ -982,16 +982,15 @@
             .song-actions { opacity: 0.7; }
             .album-grid { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
             .album-card { padding: 10px 10px 8px 10px; gap: 6px; border-radius: 10px; }
-            .album-card .album-name { font-size: 0.72rem; }
+            .album-card .album-name { font-size: 0.72rem; padding-left: 24px; }
             .album-card .playlist-count { font-size: 0.55rem; padding: 2px 6px; }
             .browser-toolbar { padding: 10px 12px; }
             .browser-toolbar input[type="text"] { padding: 8px 30px 8px 30px; font-size: 0.72rem; }
             .browser-toolbar .search-icon { left: 9px; font-size: 0.75rem; }
             .album-playlist-item { padding: 9px 10px; font-size: 0.72rem; }
-            .card-menu-btn { width: 24px; height: 24px; bottom: 8px; right: 8px; font-size: 0.95rem; }
-            .card-menu { min-width: 160px; right: 8px; bottom: 38px; }
+            .card-menu-btn { width: 24px; height: 24px; top: 7px; left: 7px; font-size: 0.95rem; }
+            .card-menu { min-width: 160px; left: 7px; top: 33px; }
             .song-menu { min-width: 170px; }
-            .song-menu-btn { width: 24px; height: 24px; font-size: 0.95rem; }
         }
 
         @media (max-width: 380px) {
@@ -1215,7 +1214,7 @@
 
         // song menu state
         const songMenu = document.getElementById('songMenu');
-        let openSongMenu = null;
+        let openSongMenu = null; // { albumName, playlistTitle, url, playlistUrl, color }
 
         const albumGrid = document.getElementById('albumGrid');
         const songList = document.getElementById('songList');
@@ -1288,6 +1287,7 @@
         }
 
         function positionSongMenu(anchorBtn) {
+            // measure after making it visible so we know its size
             const btnRect = anchorBtn.getBoundingClientRect();
             const menuRect = songMenu.getBoundingClientRect();
             const vw = window.innerWidth;
@@ -1297,6 +1297,7 @@
             let top = btnRect.bottom + 6;
             let left = btnRect.right - menuRect.width;
 
+            // if it would overflow the bottom, flip above the button
             if (top + menuRect.height > vh - margin) {
                 top = btnRect.top - menuRect.height - 6;
             }
@@ -1311,6 +1312,7 @@
         }
 
         function openSongMenuAt(anchorBtn, song) {
+            // toggle off if same button
             if (openSongMenu && openSongMenu._anchor === anchorBtn && songMenu.classList.contains('open')) {
                 closeSongMenu();
                 return;
@@ -1320,8 +1322,10 @@
             songMenu.classList.add('open');
             anchorBtn.setAttribute('aria-expanded', 'true');
 
+            // position now that it's displayed
             positionSongMenu(anchorBtn);
 
+            // keep it anchored while the list scrolls / resizes
             const closeOnScroll = () => closeSongMenu();
             songList.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
             albumGrid.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
@@ -1411,7 +1415,6 @@
                                 albumIcon: album.icon,
                                 playlistTitle: pl.title,
                                 playlistUrl: pl.url,
-                                playlistId: pl.id,
                                 playlistColor: pl.color || '#7851A9'
                             }));
                             allSongs.push(...songs);
@@ -1425,7 +1428,6 @@
                                 albumIcon: album.icon,
                                 playlistTitle: pl.title,
                                 playlistUrl: pl.url,
-                                playlistId: pl.id,
                                 playlistColor: pl.color || '#7851A9',
                                 isPlaylistFallback: true
                             });
@@ -1502,13 +1504,6 @@
                 html += `
                     <div class="album-card ${isExpanded ? 'expanded' : ''}" data-album-id="${escapeHtml(album.id)}" style="--album-accent: ${accent};">
                         <div class="color-dots">${colorDots}</div>
-                        <div class="album-name">${escapeHtml(album.name)}</div>
-                        <div class="album-meta">
-                            <div class="playlist-count"><span>${matchingSongs.length}</span> track${matchingSongs.length !== 1 ? 's' : ''}</div>
-                        </div>
-                        <div class="album-playlists">
-                            ${playlistItems}
-                        </div>
                         <button type="button" class="card-menu-btn" data-menu-btn="1"
                                 aria-haspopup="true" aria-expanded="${isMenuOpen ? 'true' : 'false'}"
                                 title="Album actions" aria-label="Album actions">⋮</button>
@@ -1516,6 +1511,13 @@
                             <button type="button" data-action="copy-link"><span class="mi">📄</span> Copy YouTube Link</button>
                             <button type="button" data-action="open-playlist"><span class="mi">↗</span> Open Playlist</button>
                             <button type="button" data-action="open-youtube"><span class="mi">▶</span> Open Playlist in YouTube</button>
+                        </div>
+                        <div class="album-name">${escapeHtml(album.name)}</div>
+                        <div class="album-meta">
+                            <div class="playlist-count"><span>${matchingSongs.length}</span> track${matchingSongs.length !== 1 ? 's' : ''}</div>
+                        </div>
+                        <div class="album-playlists">
+                            ${playlistItems}
                         </div>
                     </div>
                 `;
@@ -1600,8 +1602,6 @@
                             </div>
                         </div>
                         <div class="song-actions">
-                            <button type="button" class="open-song" title="Open on YouTube">↗</button>
-                            <button type="button" class="copy-song" title="Copy link" style="font-size: 0.7rem">📄</button>
                             <button type="button" class="song-menu-btn" data-song-menu="1"
                                     aria-haspopup="true" aria-expanded="false"
                                     title="Song actions" aria-label="Song actions">⋮</button>
@@ -1613,19 +1613,6 @@
 
             document.querySelectorAll('.song-item').forEach(item => {
                 const url = item.dataset.url;
-                item.querySelector('.open-song')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    window.open(url, '_blank');
-                });
-                item.querySelector('.copy-song')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    navigator.clipboard?.writeText(url).then(() => {
-                        const btn = e.currentTarget;
-                        const original = btn.textContent;
-                        btn.textContent = '✓';
-                        setTimeout(() => btn.textContent = original, 1000);
-                    });
-                });
                 item.addEventListener('click', () => {
                     window.open(url, '_blank');
                 });
@@ -1637,6 +1624,7 @@
                     const item = btn.closest('.song-item');
                     if (!item) return;
 
+                    // find matching song object
                     const song = allSongs.find(s => {
                         const u = s.videoId
                             ? `https://www.youtube.com/watch?v=${s.videoId}`
@@ -1696,6 +1684,7 @@
             }
 
             if (action === 'open-playlist') {
+                // open album + playlist in archive browser
                 closeSongMenu();
                 const album = albumsData.find(a => a.name === song.albumName);
                 if (album) {
@@ -1705,6 +1694,7 @@
                         albumName: song.albumName,
                         color: song.color || '#7851A9'
                     };
+                    // scroll album into view
                     setTimeout(() => {
                         const card = albumGrid.querySelector(`.album-card[data-album-id="${CSS.escape(album.id)}"]`);
                         card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1806,6 +1796,7 @@
         }
 
         albumGrid.addEventListener('click', (e) => {
+            // --- three-dot menu button ---
             const menuBtn = e.target.closest('.card-menu-btn');
             if (menuBtn) {
                 e.stopPropagation();
@@ -1816,6 +1807,7 @@
                 return;
             }
 
+            // --- menu action ---
             const actionBtn = e.target.closest('.card-menu button[data-action]');
             if (actionBtn) {
                 e.stopPropagation();
@@ -1836,6 +1828,7 @@
                         setTimeout(() => btn.innerHTML = original, 1000);
                     });
                 } else if (action === 'open-playlist') {
+                    // open album in archivebrowser: expand album + select first playlist
                     expandedAlbumId = albumId;
                     if (firstPl) {
                         activePlaylistFilter = {
@@ -1855,6 +1848,7 @@
                 return;
             }
 
+            // --- playlist item ---
             const plItem = e.target.closest('.album-playlist-item');
             if (plItem) {
                 e.stopPropagation();
@@ -1881,6 +1875,7 @@
                 return;
             }
 
+            // --- card itself: expand/collapse ---
             const card = e.target.closest('.album-card');
             if (!card) return;
             const albumId = card.dataset.albumId;
@@ -1890,6 +1885,7 @@
             renderAlbums(searchInput.value);
         });
 
+        // close menu on outside click / Escape
         document.addEventListener('click', (e) => {
             if (openMenuAlbumId === null) return;
             if (e.target.closest('.card-menu') || e.target.closest('.card-menu-btn')) return;
