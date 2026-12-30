@@ -1033,27 +1033,57 @@
             } catch { return null; }
         }
 
-        const INVIDIOUS_INSTANCES = [
-            'https://inv.nadeko.net',
-            'https://invidious.nerdvpn.de',
-            'https://yewtu.be',
-            'https://invidious.privacyredirect.com',
-            'https://vid.puffyan.us'
-        ];
-
         async function fetchPlaylistVideos(playlistId) {
             const cacheKey = `videos_${playlistId}`;
             const cached = getCached(cacheKey);
             if (cached) return cached;
 
-            const attempts = INVIDIOUS_INSTANCES.map(async (instance) => {
+            // 1) YouTube RSS feed — reliable, no key, CORS-friendly, returns ~15 newest videos
+            try {
+                const rssUrl = `https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlistId)}`;
+                const res = await fetch(rssUrl);
+                if (res.ok) {
+                    const xml = await res.text();
+                    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+                    const entries = Array.from(doc.querySelectorAll('entry'));
+                    if (entries.length > 0) {
+                        const videos = entries.map(entry => {
+                            const videoId = entry.querySelector('id')?.textContent?.split(':').pop() || '';
+                            const title = entry.querySelector('title')?.textContent || 'Untitled track';
+                            const author = entry.querySelector('author > name')?.textContent || '';
+                            if (!videoId) return null;
+                            return {
+                                videoId,
+                                title,
+                                author,
+                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
+                            };
+                        }).filter(Boolean);
+
+                        if (videos.length > 0) {
+                            setCache(cacheKey, videos);
+                            return videos;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('RSS fetch failed for', playlistId, e);
+            }
+
+            // 2) Fallback: Invidious (may or may not be up)
+            const instances = [
+                'https://inv.nadeko.net',
+                'https://invidious.nerdvpn.de',
+                'https://yewtu.be',
+                'https://invidious.privacyredirect.com',
+                'https://vid.puffyan.us'
+            ];
+
+            const attempts = instances.map(async (instance) => {
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 8000);
                 try {
-                    const response = await fetch(
-                        `${instance}/api/v1/playlists/${playlistId}`,
-                        { signal: controller.signal }
-                    );
+                    const response = await fetch(`${instance}/api/v1/playlists/${playlistId}`, { signal: controller.signal });
                     clearTimeout(timeout);
                     if (!response.ok) throw new Error('bad status');
                     const data = await response.json();
@@ -1074,7 +1104,10 @@
                 const videos = await Promise.any(attempts);
                 setCache(cacheKey, videos);
                 return videos;
-            } catch { return null; }
+            } catch (e) {
+                console.warn('All video sources failed for', playlistId, e);
+                return null;
+            }
         }
 
         // ============================================================
