@@ -148,7 +148,6 @@
             white-space: nowrap;
         }
 
-        /* active playlist filter chip */
         .active-filter {
             display: none;
             align-items: center;
@@ -596,7 +595,6 @@
             color: #fff;
         }
 
-        /* ---------- ALBUM GRID ---------- */
         .album-grid {
             flex: 1;
             overflow-y: auto;
@@ -719,7 +717,6 @@
             border: 1px solid rgba(255, 255, 255, 0.15);
         }
 
-        /* Playlist dropdown — grows naturally, no clipping */
         .album-playlists {
             display: none;
             flex-direction: column;
@@ -939,7 +936,12 @@
 
     <script>
         // ============================================================
-        // DATA — loaded from playlists.json
+        // CONFIG — Google Sheet endpoint (same one the editor uses)
+        // ============================================================
+        const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyyEfAT3mETn4h8hMJrW4FFVUxLmV7kUmc8lPTGzxAr5MKXh4hw5H8Zke9iOZHsOOs4/exec';
+
+        // ============================================================
+        // DATA
         // ============================================================
         let albumsData = [];
 
@@ -1070,7 +1072,6 @@
 
             try {
                 const videos = await Promise.any(attempts);
-                // cache even empty arrays so we don't hammer instances on every load
                 setCache(cacheKey, videos);
                 return videos;
             } catch { return null; }
@@ -1142,18 +1143,23 @@
         }
 
         // ============================================================
-        // LOAD PLAYLISTS.JSON
+        // LOAD CONFIG FROM GOOGLE SHEET
         // ============================================================
         async function loadConfig() {
+            if (!SHEET_URL || SHEET_URL.indexOf('PASTE_') === 0) {
+                console.error('SHEET_URL is not set');
+                return false;
+            }
             try {
-                const response = await fetch('playlists.json?t=' + Date.now());
+                const response = await fetch(SHEET_URL + '?t=' + Date.now());
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                const data = await response.json();
-                if (!Array.isArray(data)) throw new Error('playlists.json must be an array');
+                const text = await response.text();
+                const data = JSON.parse(text);
+                if (!Array.isArray(data)) throw new Error('Sheet cell must contain a JSON array');
                 albumsData = data;
                 return true;
             } catch (err) {
-                console.error('Failed to load playlists.json:', err);
+                console.error('Failed to load from Google Sheet:', err);
                 return false;
             }
         }
@@ -1163,9 +1169,9 @@
             if (!ok) {
                 songList.innerHTML = `
                     <div class="error-state" style="grid-column:1/-1;">
-                        ⚠️ Could not load <code>playlists.json</code><br><br>
-                        Make sure it exists next to this file.<br>
-                        Use the editor to create it.
+                        ⚠️ Could not load data from the Google Sheet<br><br>
+                        Check that the Apps Script is deployed with access <code>Anyone</code><br>
+                        and that <code>A1</code> contains a valid JSON array.
                     </div>
                 `;
                 albumGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No data loaded</div>`;
@@ -1223,7 +1229,6 @@
                             allSongs.push(...songs);
                             updateAll();
                         }
-                        // NOTE: no fallback card for empty/failed playlists anymore
                     });
                     allTasks.push(task);
                 }
