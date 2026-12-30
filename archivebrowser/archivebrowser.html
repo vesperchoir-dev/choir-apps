@@ -148,34 +148,7 @@
             white-space: nowrap;
         }
 
-        /* sort dropdown */
-        .sort-select {
-            background: #1f1f1f;
-            border: 1px solid #333;
-            color: #ccc;
-            font-size: 0.65rem;
-            font-family: 'Inter', sans-serif;
-            padding: 4px 8px;
-            border-radius: 6px;
-            cursor: pointer;
-            outline: none;
-            transition: 0.15s;
-            -webkit-appearance: none;
-            appearance: none;
-            background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'><path fill='%23888' d='M0 2l4 4 4-4z'/></svg>");
-            background-repeat: no-repeat;
-            background-position: right 6px center;
-            padding-right: 20px;
-        }
-        .sort-select:hover:not(:disabled) {
-            border-color: #7851A9;
-            color: #fff;
-        }
-        .sort-select:disabled {
-            opacity: 0.4;
-            cursor: not-allowed;
-        }
-
+        /* active playlist filter chip */
         .active-filter {
             display: none;
             align-items: center;
@@ -237,6 +210,7 @@
             gap: 14px;
             transition: 0.2s;
             cursor: pointer;
+            position: relative;
         }
 
         .song-item:hover {
@@ -383,6 +357,7 @@
             opacity: 0.5;
             transition: 0.2s;
             flex-shrink: 0;
+            align-items: center;
         }
 
         .song-item:hover .song-actions { opacity: 1; }
@@ -403,6 +378,73 @@
             background: #2a2a2a;
             color: #fff;
         }
+
+        /* ---------- SONG THREE-DOT MENU ---------- */
+        .song-menu-btn {
+            background: rgba(13, 13, 13, 0.7);
+            border: 1px solid #333;
+            color: #aaa;
+            width: 26px;
+            height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+            line-height: 1;
+            padding: 0;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.15s;
+            -webkit-appearance: none;
+            font-family: inherit;
+            flex-shrink: 0;
+        }
+        .song-menu-btn:hover,
+        .song-menu-btn[aria-expanded="true"] {
+            background: #2a2a2a;
+            border-color: var(--pl-color, #7851A9);
+            color: #fff;
+        }
+
+        /* Floating dropdown — position:fixed so it is never clipped and
+           always paints above the song cards (z-index). */
+        .song-menu {
+            position: fixed;
+            display: none;
+            min-width: 190px;
+            background: #141414;
+            border: 1px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.9);
+            padding: 4px;
+            z-index: 1000;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .song-menu.open { display: flex; }
+
+        .song-menu button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            color: #ccc;
+            font-size: 0.68rem;
+            font-family: inherit;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.15s;
+            white-space: nowrap;
+        }
+        .song-menu button:hover {
+            background: #1f1f1f;
+            color: #fff;
+        }
+        .song-menu button .mi { font-size: 0.75rem; opacity: 0.8; }
 
         .song-list.grid-view .song-item {
             flex-direction: column;
@@ -623,6 +665,7 @@
             color: #fff;
         }
 
+        /* ---------- ALBUM GRID ---------- */
         .album-grid {
             flex: 1;
             overflow-y: auto;
@@ -662,20 +705,75 @@
             grid-column: 1 / -1;
         }
 
-        .album-card .album-icon {
-            width: 36px;
-            height: 36px;
-            background: #0d0d0d;
-            border: 1px solid #333;
-            border-radius: 8px;
-            display: flex;
+        /* top-left three-dot menu button */
+        .card-menu-btn {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            width: 26px;
+            height: 26px;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.1rem;
-            color: var(--album-accent, #fada5e);
-            margin-bottom: 2px;
-            flex-shrink: 0;
+            background: rgba(13, 13, 13, 0.7);
+            border: 1px solid #333;
+            border-radius: 6px;
+            color: #aaa;
+            font-size: 1rem;
+            line-height: 1;
+            cursor: pointer;
+            z-index: 3;
+            transition: 0.15s;
+            -webkit-appearance: none;
+            font-family: inherit;
+            padding: 0;
         }
+        .card-menu-btn:hover {
+            background: #2a2a2a;
+            border-color: var(--album-accent, #7851A9);
+            color: #fff;
+        }
+
+        /* dropdown */
+        .card-menu {
+            display: none;
+            position: absolute;
+            top: 36px;
+            left: 8px;
+            min-width: 170px;
+            background: #141414;
+            border: 1px solid #333;
+            border-radius: 8px;
+            box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.8);
+            padding: 4px;
+            z-index: 10;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .card-menu.open { display: flex; }
+
+        .card-menu button {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            width: 100%;
+            text-align: left;
+            background: transparent;
+            border: none;
+            color: #ccc;
+            font-size: 0.68rem;
+            font-family: inherit;
+            padding: 7px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.15s;
+            white-space: nowrap;
+        }
+        .card-menu button:hover {
+            background: #1f1f1f;
+            color: #fff;
+        }
+        .card-menu button .mi { font-size: 0.75rem; opacity: 0.8; }
 
         .album-card .album-name {
             font-size: 0.85rem;
@@ -685,6 +783,7 @@
             line-height: 1.3;
             position: relative;
             padding-right: 18px;
+            padding-left: 22px; /* room for menu button */
             min-width: 0;
             word-break: break-word;
         }
@@ -745,6 +844,7 @@
             border: 1px solid rgba(255, 255, 255, 0.15);
         }
 
+        /* Playlist dropdown — grows naturally, no clipping */
         .album-playlists {
             display: none;
             flex-direction: column;
@@ -789,10 +889,6 @@
             background: #1f1f1f;
             border-color: var(--pl-color, #7851A9);
             color: #fff;
-        }
-
-        .album-playlist-item.empty {
-            opacity: 0.55;
         }
 
         .album-playlist-item .pl-swatch {
@@ -853,7 +949,6 @@
             .browser-panel { flex: 1; min-height: 0; }
             .album-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 12px; }
             .album-card { padding: 12px 10px 10px 10px; gap: 8px; }
-            .album-card .album-icon { width: 32px; height: 32px; font-size: 1rem; }
             .album-card .album-name { font-size: 0.8rem; }
             .song-list.grid-view { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
         }
@@ -873,7 +968,6 @@
             .song-header { padding: 10px 12px 8px 12px; gap: 8px; flex-wrap: wrap; }
             .song-header h3 { font-size: 0.7rem; }
             .song-header .song-total { font-size: 0.6rem; padding: 3px 8px; }
-            .sort-select { font-size: 0.6rem; padding: 3px 6px; padding-right: 18px; }
             .view-toggle { padding: 2px; }
             .view-toggle button { padding: 5px 8px; font-size: 0.65rem; }
             .song-list.grid-view { grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 12px 14px 12px; }
@@ -888,13 +982,15 @@
             .song-actions { opacity: 0.7; }
             .album-grid { grid-template-columns: 1fr; gap: 8px; padding: 10px; }
             .album-card { padding: 10px 10px 8px 10px; gap: 6px; border-radius: 10px; }
-            .album-card .album-icon { width: 28px; height: 28px; font-size: 0.9rem; border-radius: 6px; }
-            .album-card .album-name { font-size: 0.72rem; }
+            .album-card .album-name { font-size: 0.72rem; padding-left: 24px; }
             .album-card .playlist-count { font-size: 0.55rem; padding: 2px 6px; }
             .browser-toolbar { padding: 10px 12px; }
             .browser-toolbar input[type="text"] { padding: 8px 30px 8px 30px; font-size: 0.72rem; }
             .browser-toolbar .search-icon { left: 9px; font-size: 0.75rem; }
             .album-playlist-item { padding: 9px 10px; font-size: 0.72rem; }
+            .card-menu-btn { width: 24px; height: 24px; top: 7px; left: 7px; font-size: 0.95rem; }
+            .card-menu { min-width: 160px; left: 7px; top: 33px; }
+            .song-menu { min-width: 170px; }
         }
 
         @media (max-width: 380px) {
@@ -941,11 +1037,6 @@
                         <span class="af-name" id="activeFilterName"></span>
                         <button class="af-clear" id="activeFilterClear" title="Clear playlist filter" aria-label="Clear playlist filter">✕</button>
                     </div>
-                    <select class="sort-select" id="sortSelect" title="Sort songs" aria-label="Sort songs">
-                        <option value="name">Sort by Name</option>
-                        <option value="date">Sort by Date</option>
-                        <option value="playlist">Sort by Playlist</option>
-                    </select>
                     <div class="view-toggle">
                         <button data-view="list">List</button>
                         <button class="active" data-view="grid">Grid</button>
@@ -968,15 +1059,16 @@
         </div>
     </div>
 
+    <!-- single floating song menu (shared, always above cards) -->
+    <div class="song-menu" id="songMenu" data-menu="1" role="menu">
+        <button type="button" data-song-action="copy-link"><span class="mi">📄</span> Copy YouTube Link</button>
+        <button type="button" data-song-action="open-playlist"><span class="mi">🗂</span> Open Playlist</button>
+        <button type="button" data-song-action="open-youtube"><span class="mi">▶</span> Open Playlist in YouTube</button>
+    </div>
+
     <script>
         // ============================================================
-        // CONFIG
-        // ============================================================
-        const SHEET_URL = 'https://script.google.com/macros/s/AKfycbyyEfAT3mETn4h8hMJrW4FFVUxLmV7kUmc8lPTGzxAr5MKXh4hw5H8Zke9iOZHsOOs4/exec';
-        const YT_API_KEY = 'AIzaSyD3HK2U7Kk0oe4mpyzZUhAX79lGBj1B8zE';
-
-        // ============================================================
-        // DATA
+        // DATA — loaded from playlists.json
         // ============================================================
         let albumsData = [];
 
@@ -986,7 +1078,6 @@
         const CACHE_TTL = 1000 * 60 * 60 * 6;
         const CACHE_PREFIX = 'archive_browser_v2_';
         const VIEW_STORAGE_KEY = 'archive_browser_view';
-        const SORT_STORAGE_KEY = 'archive_browser_sort';
 
         function getCached(key) {
             try {
@@ -1021,61 +1112,6 @@
         }
 
         // ============================================================
-        // ID EXTRACTION — handles id, url, or either
-        // ============================================================
-        function extractPlaylistId(raw) {
-            const v = String(raw || '').trim();
-            if (!v) return '';
-            if (/^(PL|UU|FL|OL|LL|EL|UL)[A-Za-z0-9_-]{6,}$/.test(v)) return v;
-            try {
-                const url = new URL(v.startsWith('http') ? v : 'https://' + v);
-                const list = url.searchParams.get('list');
-                if (list) return list.trim();
-            } catch (_) { /* not a URL */ }
-            const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
-            if (m) return m[1];
-            if (/^[A-Za-z0-9_-]{10,}$/.test(v)) return v;
-            return '';
-        }
-
-        function resolvePlaylistId(pl) {
-            if (!pl) return '';
-            return extractPlaylistId(pl.id) || extractPlaylistId(pl.url) || '';
-        }
-
-        // ============================================================
-        // SONG CODE / DATE EXTRACTION
-        // Format: "Song Name | [code]" where code is CHARs + YYYYMMDD + optional A-Z
-        // e.g. MW20250910, CF20170225A, CF20170225B
-        // ============================================================
-        function extractSongCode(title) {
-            if (!title) return '';
-            const t = String(title);
-            // Look for a code token: 2+ uppercase letters, 8 digits, optional uppercase letter
-            // Allow it to be anywhere after a pipe or bracket at the end
-            const m = t.match(/([A-Z]{2,})(\d{8})([A-Z]?)\s*$/);
-            if (m) return m[0];
-            // Fallback: code inside a trailing | [ ... ] or | ...
-            const m2 = t.match(/\|\s*\[?([A-Z]{2,}\d{8}[A-Z]?)\]?\s*$/);
-            if (m2) return m2[1];
-            return '';
-        }
-
-        function extractSongDate(title) {
-            const code = extractSongCode(title);
-            if (!code) return '';
-            const m = code.match(/(\d{8})/);
-            return m ? m[1] : ''; // YYYYMMDD
-        }
-
-        function extractSongSuffix(title) {
-            const code = extractSongCode(title);
-            if (!code) return '';
-            const m = code.match(/([A-Z]?)$/);
-            return m ? m[1] : '';
-        }
-
-        // ============================================================
         // VIEW PREFERENCE
         // ============================================================
         function isMobileViewport() {
@@ -1105,21 +1141,6 @@
         }
 
         // ============================================================
-        // SORT PREFERENCE
-        // ============================================================
-        function loadSortPreference() {
-            try {
-                const saved = localStorage.getItem(SORT_STORAGE_KEY);
-                if (saved === 'name' || saved === 'date' || saved === 'playlist') return saved;
-            } catch {}
-            return 'name';
-        }
-
-        function saveSortPreference(sort) {
-            try { localStorage.setItem(SORT_STORAGE_KEY, sort); } catch {}
-        }
-
-        // ============================================================
         // YOUTUBE FETCHING
         // ============================================================
         async function fetchPlaylistTitle(playlistId) {
@@ -1139,93 +1160,27 @@
             } catch { return null; }
         }
 
+        const INVIDIOUS_INSTANCES = [
+            'https://inv.nadeko.net',
+            'https://invidious.nerdvpn.de',
+            'https://yewtu.be',
+            'https://invidious.privacyredirect.com',
+            'https://vid.puffyan.us'
+        ];
+
         async function fetchPlaylistVideos(playlistId) {
             const cacheKey = `videos_${playlistId}`;
             const cached = getCached(cacheKey);
             if (cached) return cached;
 
-            // 1) YouTube Data API v3 — full playlist, needs an API key
-            if (YT_API_KEY && !YT_API_KEY.startsWith('PASTE_')) {
-                try {
-                    const apiVideos = [];
-                    let pageToken = '';
-                    let safety = 0;
-                    do {
-                        const url = `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${encodeURIComponent(playlistId)}&key=${encodeURIComponent(YT_API_KEY)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
-                        const res = await fetch(url);
-                        if (!res.ok) throw new Error('API status ' + res.status);
-                        const data = await res.json();
-                        if (data.error) throw new Error(data.error.message || 'API error');
-                        (data.items || []).forEach(item => {
-                            const s = item.snippet || {};
-                            const videoId = s.resourceId?.videoId || s.videoId;
-                            if (!videoId) return;
-                            apiVideos.push({
-                                videoId,
-                                title: s.title || 'Untitled track',
-                                author: s.videoOwnerChannelTitle || s.channelTitle || '',
-                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
-                            });
-                        });
-                        pageToken = data.nextPageToken || '';
-                        safety++;
-                    } while (pageToken && safety < 20);
-
-                    if (apiVideos.length > 0) {
-                        setCache(cacheKey, apiVideos);
-                        return apiVideos;
-                    }
-                } catch (e) {
-                    console.warn('YouTube Data API failed for', playlistId, e);
-                }
-            }
-
-            // 2) YouTube RSS feed — reliable, no key, returns ~15 newest videos
-            try {
-                const rssUrl = `https://www.youtube.com/feeds/videos.xml?playlist_id=${encodeURIComponent(playlistId)}`;
-                const res = await fetch(rssUrl);
-                if (res.ok) {
-                    const xml = await res.text();
-                    const doc = new DOMParser().parseFromString(xml, 'application/xml');
-                    const entries = Array.from(doc.querySelectorAll('entry'));
-                    if (entries.length > 0) {
-                        const videos = entries.map(entry => {
-                            const videoId = entry.querySelector('id')?.textContent?.split(':').pop() || '';
-                            const title = entry.querySelector('title')?.textContent || 'Untitled track';
-                            const author = entry.querySelector('author > name')?.textContent || '';
-                            if (!videoId) return null;
-                            return {
-                                videoId,
-                                title,
-                                author,
-                                thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`
-                            };
-                        }).filter(Boolean);
-
-                        if (videos.length > 0) {
-                            setCache(cacheKey, videos);
-                            return videos;
-                        }
-                    }
-                }
-            } catch (e) {
-                console.warn('RSS fetch failed for', playlistId, e);
-            }
-
-            // 3) Fallback: Invidious (may or may not be up)
-            const instances = [
-                'https://inv.nadeko.net',
-                'https://invidious.nerdvpn.de',
-                'https://yewtu.be',
-                'https://invidious.privacyredirect.com',
-                'https://vid.puffyan.us'
-            ];
-
-            const attempts = instances.map(async (instance) => {
+            const attempts = INVIDIOUS_INSTANCES.map(async (instance) => {
                 const controller = new AbortController();
                 const timeout = setTimeout(() => controller.abort(), 8000);
                 try {
-                    const response = await fetch(`${instance}/api/v1/playlists/${playlistId}`, { signal: controller.signal });
+                    const response = await fetch(
+                        `${instance}/api/v1/playlists/${playlistId}`,
+                        { signal: controller.signal }
+                    );
                     clearTimeout(timeout);
                     if (!response.ok) throw new Error('bad status');
                     const data = await response.json();
@@ -1246,10 +1201,7 @@
                 const videos = await Promise.any(attempts);
                 setCache(cacheKey, videos);
                 return videos;
-            } catch (e) {
-                console.warn('All video sources failed for', playlistId, e);
-                return null;
-            }
+            } catch { return null; }
         }
 
         // ============================================================
@@ -1258,6 +1210,11 @@
         let allSongs = [];
         let expandedAlbumId = null;
         let activePlaylistFilter = null;
+        let openMenuAlbumId = null;
+
+        // song menu state
+        const songMenu = document.getElementById('songMenu');
+        let openSongMenu = null; // { albumName, playlistTitle, url, playlistUrl, color }
 
         const albumGrid = document.getElementById('albumGrid');
         const songList = document.getElementById('songList');
@@ -1269,7 +1226,6 @@
         const activeFilter = document.getElementById('activeFilter');
         const activeFilterName = document.getElementById('activeFilterName');
         const activeFilterClear = document.getElementById('activeFilterClear');
-        const sortSelect = document.getElementById('sortSelect');
 
         // ============================================================
         // HELPERS
@@ -1316,35 +1272,84 @@
                 activeFilter.classList.remove('visible');
                 activeFilterName.textContent = '';
             }
-            // Disable "Sort by Playlist" when a playlist filter is active
-            const playlistOption = sortSelect.querySelector('option[value="playlist"]');
-            if (playlistOption) {
-                playlistOption.disabled = !!activePlaylistFilter;
-            }
-            if (activePlaylistFilter && sortSelect.value === 'playlist') {
-                sortSelect.value = 'name';
-                saveSortPreference('name');
-            }
         }
 
         // ============================================================
-        // LOAD CONFIG FROM GOOGLE SHEET
+        // SONG MENU — floating, positioned above cards
+        // ============================================================
+        function closeSongMenu() {
+            if (!songMenu.classList.contains('open')) return;
+            songMenu.classList.remove('open');
+            openSongMenu = null;
+            document.querySelectorAll('.song-menu-btn[aria-expanded="true"]').forEach(b => {
+                b.setAttribute('aria-expanded', 'false');
+            });
+        }
+
+        function positionSongMenu(anchorBtn) {
+            // measure after making it visible so we know its size
+            const btnRect = anchorBtn.getBoundingClientRect();
+            const menuRect = songMenu.getBoundingClientRect();
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const margin = 8;
+
+            let top = btnRect.bottom + 6;
+            let left = btnRect.right - menuRect.width;
+
+            // if it would overflow the bottom, flip above the button
+            if (top + menuRect.height > vh - margin) {
+                top = btnRect.top - menuRect.height - 6;
+            }
+            if (top < margin) top = margin;
+            if (left < margin) left = margin;
+            if (left + menuRect.width > vw - margin) {
+                left = vw - menuRect.width - margin;
+            }
+
+            songMenu.style.top = top + 'px';
+            songMenu.style.left = left + 'px';
+        }
+
+        function openSongMenuAt(anchorBtn, song) {
+            // toggle off if same button
+            if (openSongMenu && openSongMenu._anchor === anchorBtn && songMenu.classList.contains('open')) {
+                closeSongMenu();
+                return;
+            }
+
+            openSongMenu = { ...song, _anchor: anchorBtn };
+            songMenu.classList.add('open');
+            anchorBtn.setAttribute('aria-expanded', 'true');
+
+            // position now that it's displayed
+            positionSongMenu(anchorBtn);
+
+            // keep it anchored while the list scrolls / resizes
+            const closeOnScroll = () => closeSongMenu();
+            songList.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
+            albumGrid.addEventListener('scroll', closeOnScroll, { once: true, passive: true });
+        }
+
+        window.addEventListener('resize', () => {
+            if (openSongMenu && songMenu.classList.contains('open') && openSongMenu._anchor) {
+                positionSongMenu(openSongMenu._anchor);
+            }
+        });
+
+        // ============================================================
+        // LOAD PLAYLISTS.JSON
         // ============================================================
         async function loadConfig() {
-            if (!SHEET_URL || SHEET_URL.indexOf('PASTE_') === 0) {
-                console.error('SHEET_URL is not set');
-                return false;
-            }
             try {
-                const response = await fetch(SHEET_URL + '?t=' + Date.now());
+                const response = await fetch('playlists.json?t=' + Date.now());
                 if (!response.ok) throw new Error('HTTP ' + response.status);
-                const text = await response.text();
-                const data = JSON.parse(text);
-                if (!Array.isArray(data)) throw new Error('Sheet cell must contain a JSON array');
+                const data = await response.json();
+                if (!Array.isArray(data)) throw new Error('playlists.json must be an array');
                 albumsData = data;
                 return true;
             } catch (err) {
-                console.error('Failed to load from Google Sheet:', err);
+                console.error('Failed to load playlists.json:', err);
                 return false;
             }
         }
@@ -1354,9 +1359,9 @@
             if (!ok) {
                 songList.innerHTML = `
                     <div class="error-state" style="grid-column:1/-1;">
-                        ⚠️ Could not load data from the Google Sheet<br><br>
-                        Check that the Apps Script is deployed with access <code>Anyone</code><br>
-                        and that <code>A1</code> contains a valid JSON array.
+                        ⚠️ Could not load <code>playlists.json</code><br><br>
+                        Make sure it exists next to this file.<br>
+                        Use the editor to create it.
                     </div>
                 `;
                 albumGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No data loaded</div>`;
@@ -1369,14 +1374,9 @@
             renderSkeletons(6);
             allSongs = [];
 
-            // Resolve every playlist's ID from either pl.id or pl.url
             const uniquePlaylistIds = new Set();
             albumsData.forEach(album => (album.playlists || []).forEach(pl => {
-                const id = resolvePlaylistId(pl);
-                if (id) {
-                    uniquePlaylistIds.add(id);
-                    if (!pl.id) pl.id = id; // backfill so UI/filter matching works
-                }
+                if (pl.id) uniquePlaylistIds.add(pl.id);
             }));
 
             const titlePromises = Array.from(uniquePlaylistIds).map(async (id) => {
@@ -1403,15 +1403,11 @@
             updateAll();
 
             const allTasks = [];
+            const fallbackEntries = [];
 
             for (const album of albumsData) {
                 for (const pl of (album.playlists || [])) {
-                    const id = resolvePlaylistId(pl);
-                    if (!id) {
-                        console.warn('Skipping playlist with no resolvable ID:', pl);
-                        continue;
-                    }
-                    const task = fetchPlaylistVideos(id).then(videos => {
+                    const task = fetchPlaylistVideos(pl.id).then(videos => {
                         if (videos && videos.length > 0) {
                             const songs = videos.map(v => ({
                                 ...v,
@@ -1422,14 +1418,31 @@
                                 playlistColor: pl.color || '#7851A9'
                             }));
                             allSongs.push(...songs);
-                            updateAll();
+                        } else {
+                            fallbackEntries.push({
+                                videoId: null,
+                                title: pl.title || 'Playlist',
+                                author: album.name,
+                                thumbnail: null,
+                                albumName: album.name,
+                                albumIcon: album.icon,
+                                playlistTitle: pl.title,
+                                playlistUrl: pl.url,
+                                playlistColor: pl.color || '#7851A9',
+                                isPlaylistFallback: true
+                            });
                         }
+                        updateAll();
                     });
                     allTasks.push(task);
                 }
             }
 
             await Promise.all(allTasks);
+
+            if (fallbackEntries.length > 0) {
+                allSongs.push(...fallbackEntries);
+            }
             updateAll();
         }
 
@@ -1475,7 +1488,7 @@
                         activePlaylistFilter.title === pl.title &&
                         activePlaylistFilter.albumName === album.name;
                     return `
-                        <button type="button" class="album-playlist-item ${isActive ? 'active' : ''} ${count === 0 ? 'empty' : ''}"
+                        <button type="button" class="album-playlist-item ${isActive ? 'active' : ''}"
                                 data-playlist-id="${escapeHtml(pl.id)}"
                                 style="--pl-color: ${pl.color || '#7851A9'};">
                             <span class="pl-swatch"></span>
@@ -1486,11 +1499,19 @@
                 }).join('');
 
                 const isExpanded = expandedAlbumId === album.id;
+                const isMenuOpen = openMenuAlbumId === album.id;
 
                 html += `
                     <div class="album-card ${isExpanded ? 'expanded' : ''}" data-album-id="${escapeHtml(album.id)}" style="--album-accent: ${accent};">
                         <div class="color-dots">${colorDots}</div>
-                        <div class="album-icon">${album.icon || '🎵'}</div>
+                        <button type="button" class="card-menu-btn" data-menu-btn="1"
+                                aria-haspopup="true" aria-expanded="${isMenuOpen ? 'true' : 'false'}"
+                                title="Album actions" aria-label="Album actions">⋮</button>
+                        <div class="card-menu ${isMenuOpen ? 'open' : ''}" data-menu="1">
+                            <button type="button" data-action="copy-link"><span class="mi">📄</span> Copy YouTube Link</button>
+                            <button type="button" data-action="open-playlist"><span class="mi">↗</span> Open Playlist</button>
+                            <button type="button" data-action="open-youtube"><span class="mi">▶</span> Open Playlist in YouTube</button>
+                        </div>
                         <div class="album-name">${escapeHtml(album.name)}</div>
                         <div class="album-meta">
                             <div class="playlist-count"><span>${matchingSongs.length}</span> track${matchingSongs.length !== 1 ? 's' : ''}</div>
@@ -1507,31 +1528,6 @@
             } else {
                 albumGrid.innerHTML = html;
             }
-        }
-
-        function sortSongs(songs, sortBy) {
-            const arr = [...songs];
-            if (sortBy === 'name') {
-                arr.sort((a, b) => cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, { sensitivity: 'base' }));
-            } else if (sortBy === 'date') {
-                arr.sort((a, b) => {
-                    const da = extractSongDate(a.title) || '99999999';
-                    const db = extractSongDate(b.title) || '99999999';
-                    if (da !== db) return da.localeCompare(db);
-                    const sa = extractSongSuffix(a.title) || '';
-                    const sb = extractSongSuffix(b.title) || '';
-                    return sa.localeCompare(sb);
-                });
-            } else if (sortBy === 'playlist') {
-                arr.sort((a, b) => {
-                    const pa = cleanTitle(a.playlistTitle || '');
-                    const pb = cleanTitle(b.playlistTitle || '');
-                    const cmp = pa.localeCompare(pb, undefined, { sensitivity: 'base' });
-                    if (cmp !== 0) return cmp;
-                    return cleanTitle(a.title).localeCompare(cleanTitle(b.title), undefined, { sensitivity: 'base' });
-                });
-            }
-            return arr;
         }
 
         function renderSongs(filterText = '') {
@@ -1555,9 +1551,6 @@
                     (s.author && s.author.toLowerCase().includes(query))
                 );
             }
-
-            const sortBy = sortSelect.value;
-            filtered = sortSongs(filtered, sortBy);
 
             songTotal.textContent = `${filtered.length} video${filtered.length !== 1 ? 's' : ''}`;
 
@@ -1609,8 +1602,9 @@
                             </div>
                         </div>
                         <div class="song-actions">
-                            <button class="open-song" title="Open on YouTube">↗</button>
-                            <button class="copy-song" title="Copy link" style="font-size: 0.7rem" >📄</button>
+                            <button type="button" class="song-menu-btn" data-song-menu="1"
+                                    aria-haspopup="true" aria-expanded="false"
+                                    title="Song actions" aria-label="Song actions">⋮</button>
                         </div>
                     </div>
                 `;
@@ -1619,21 +1613,40 @@
 
             document.querySelectorAll('.song-item').forEach(item => {
                 const url = item.dataset.url;
-                item.querySelector('.open-song')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    window.open(url, '_blank');
-                });
-                item.querySelector('.copy-song')?.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    navigator.clipboard?.writeText(url).then(() => {
-                        const btn = e.currentTarget;
-                        const original = btn.textContent;
-                        btn.textContent = '✓';
-                        setTimeout(() => btn.textContent = original, 1000);
-                    });
-                });
                 item.addEventListener('click', () => {
                     window.open(url, '_blank');
+                });
+            });
+
+            document.querySelectorAll('.song-menu-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const item = btn.closest('.song-item');
+                    if (!item) return;
+
+                    // find matching song object
+                    const song = allSongs.find(s => {
+                        const u = s.videoId
+                            ? `https://www.youtube.com/watch?v=${s.videoId}`
+                            : s.playlistUrl;
+                        return u === item.dataset.url;
+                    });
+                    if (!song) return;
+
+                    const videoUrl = song.videoId
+                        ? `https://www.youtube.com/watch?v=${song.videoId}`
+                        : song.playlistUrl;
+                    const playlistUrl = song.playlistUrl ||
+                        `https://www.youtube.com/playlist?list=${song.playlistId || ''}`;
+
+                    openSongMenuAt(btn, {
+                        videoUrl,
+                        playlistUrl,
+                        albumName: song.albumName,
+                        playlistTitle: song.playlistTitle,
+                        playlistId: song.playlistId,
+                        color: song.playlistColor || '#7851A9'
+                    });
                 });
             });
         }
@@ -1648,6 +1661,66 @@
             albumCountBadge.textContent = `${totalAlbums} album${totalAlbums !== 1 ? 's' : ''}`;
             songCountBadge.textContent = `▶ ${totalSongs} track${totalSongs !== 1 ? 's' : ''}`;
         }
+
+        // ============================================================
+        // SONG MENU ACTIONS
+        // ============================================================
+        songMenu.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-song-action]');
+            if (!btn || !openSongMenu) return;
+            e.stopPropagation();
+
+            const action = btn.dataset.songAction;
+            const song = openSongMenu;
+
+            if (action === 'copy-link') {
+                navigator.clipboard?.writeText(song.videoUrl).then(() => {
+                    const original = btn.innerHTML;
+                    btn.innerHTML = '<span class="mi">✓</span> Copied!';
+                    setTimeout(() => btn.innerHTML = original, 1000);
+                });
+                closeSongMenu();
+                return;
+            }
+
+            if (action === 'open-playlist') {
+                // open album + playlist in archive browser
+                closeSongMenu();
+                const album = albumsData.find(a => a.name === song.albumName);
+                if (album) {
+                    expandedAlbumId = album.id;
+                    activePlaylistFilter = {
+                        title: song.playlistTitle,
+                        albumName: song.albumName,
+                        color: song.color || '#7851A9'
+                    };
+                    // scroll album into view
+                    setTimeout(() => {
+                        const card = albumGrid.querySelector(`.album-card[data-album-id="${CSS.escape(album.id)}"]`);
+                        card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 50);
+                }
+                updateAll();
+                return;
+            }
+
+            if (action === 'open-youtube') {
+                window.open(song.playlistUrl, '_blank');
+                closeSongMenu();
+                return;
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (songMenu.classList.contains('open')) {
+                if (e.target.closest('#songMenu') || e.target.closest('.song-menu-btn')) return;
+                closeSongMenu();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeSongMenu();
+        });
 
         // ============================================================
         // SEARCH & CLEAR
@@ -1666,6 +1739,7 @@
             if (refreshBtn.classList.contains('spinning')) return;
 
             refreshBtn.classList.add('spinning');
+            closeSongMenu();
             clearAllCaches();
             allSongs = [];
             renderSkeletons(6);
@@ -1695,14 +1769,6 @@
         });
 
         // ============================================================
-        // SORT SELECT
-        // ============================================================
-        sortSelect.addEventListener('change', () => {
-            saveSortPreference(sortSelect.value);
-            updateAll();
-        });
-
-        // ============================================================
         // VIEW TOGGLE — persisted
         // ============================================================
         const viewButtons = document.querySelectorAll('.view-toggle button');
@@ -1711,19 +1777,84 @@
                 const view = btn.dataset.view;
                 applyView(view);
                 saveViewPreference(view);
+                closeSongMenu();
             });
         });
 
         // ============================================================
         // ALBUM CLICK HANDLER
         // ============================================================
+        function getAlbumById(albumId) {
+            return albumsData.find(a => a.id === albumId);
+        }
+
+        function closeMenus() {
+            if (openMenuAlbumId !== null) {
+                openMenuAlbumId = null;
+                renderAlbums(searchInput.value);
+            }
+        }
+
         albumGrid.addEventListener('click', (e) => {
+            // --- three-dot menu button ---
+            const menuBtn = e.target.closest('.card-menu-btn');
+            if (menuBtn) {
+                e.stopPropagation();
+                const card = menuBtn.closest('.album-card');
+                const albumId = card?.dataset.albumId;
+                openMenuAlbumId = (openMenuAlbumId === albumId) ? null : albumId;
+                renderAlbums(searchInput.value);
+                return;
+            }
+
+            // --- menu action ---
+            const actionBtn = e.target.closest('.card-menu button[data-action]');
+            if (actionBtn) {
+                e.stopPropagation();
+                const card = actionBtn.closest('.album-card');
+                const albumId = card?.dataset.albumId;
+                const album = getAlbumById(albumId);
+                if (!album) return;
+
+                const action = actionBtn.dataset.action;
+                const firstPl = (album.playlists || [])[0];
+
+                if (action === 'copy-link') {
+                    const url = firstPl?.url || `https://www.youtube.com/playlist?list=${firstPl?.id || ''}`;
+                    navigator.clipboard?.writeText(url).then(() => {
+                        const btn = actionBtn;
+                        const original = btn.innerHTML;
+                        btn.innerHTML = '<span class="mi">✓</span> Copied!';
+                        setTimeout(() => btn.innerHTML = original, 1000);
+                    });
+                } else if (action === 'open-playlist') {
+                    // open album in archivebrowser: expand album + select first playlist
+                    expandedAlbumId = albumId;
+                    if (firstPl) {
+                        activePlaylistFilter = {
+                            title: firstPl.title,
+                            albumName: album.name,
+                            color: firstPl.color || '#7851A9'
+                        };
+                    }
+                    openMenuAlbumId = null;
+                    updateAll();
+                } else if (action === 'open-youtube') {
+                    const url = firstPl?.url || `https://www.youtube.com/playlist?list=${firstPl?.id || ''}`;
+                    window.open(url, '_blank');
+                    openMenuAlbumId = null;
+                    renderAlbums(searchInput.value);
+                }
+                return;
+            }
+
+            // --- playlist item ---
             const plItem = e.target.closest('.album-playlist-item');
             if (plItem) {
                 e.stopPropagation();
                 const card = plItem.closest('.album-card');
                 const albumId = card?.dataset.albumId;
-                const album = albumsData.find(a => a.id === albumId);
+                const album = getAlbumById(albumId);
                 const plId = plItem.dataset.playlistId;
                 const pl = album?.playlists?.find(p => p.id === plId);
 
@@ -1744,12 +1875,25 @@
                 return;
             }
 
+            // --- card itself: expand/collapse ---
             const card = e.target.closest('.album-card');
             if (!card) return;
             const albumId = card.dataset.albumId;
 
             expandedAlbumId = (expandedAlbumId === albumId) ? null : albumId;
+            openMenuAlbumId = null;
             renderAlbums(searchInput.value);
+        });
+
+        // close menu on outside click / Escape
+        document.addEventListener('click', (e) => {
+            if (openMenuAlbumId === null) return;
+            if (e.target.closest('.card-menu') || e.target.closest('.card-menu-btn')) return;
+            closeMenus();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && openMenuAlbumId !== null) closeMenus();
         });
 
         // ============================================================
@@ -1757,10 +1901,6 @@
         // ============================================================
         renderSkeletons(6);
         applyView(loadViewPreference());
-        sortSelect.value = loadSortPreference();
-        if (sortSelect.value === 'playlist') {
-            // will be disabled after first updateActiveFilterUI if a filter is active
-        }
         loadAllData();
         updateClearButton();
         updateActiveFilterUI();
